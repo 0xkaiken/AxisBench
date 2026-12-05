@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AxisBench Yardım</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      background: #f5f7fb;
+      color: #1d2733;
+      line-height: 1.6;
+    }
+    .page {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 32px 20px 48px;
+    }
+    .hero {
+      background: #ffffff;
+      border: 1px solid #d9e2ec;
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.06);
+    }
+    h1, h2 {
+      margin-top: 0;
+      color: #0f172a;
+    }
+    .note {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #e8f1fb;
+      border: 1px solid #bfd4f2;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #d9e2ec;
+      border-radius: 16px;
+      padding: 18px;
+    }
+    ul, ol {
+      margin: 10px 0 0 20px;
+      padding: 0;
+    }
+    strong {
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="hero">
+      <h1>AxisBench Yardım</h1>
+      <p>Bu sayfa, Streamlit tabanlı mevcut Windows kurulum paketi içindir. Paket Dash'i başlatmaz. Dash için <a href="https://github.com/0xkaiken/AxisBench/blob/main/README.tr.md">kurulum yönergelerine</a> bakın.</p>
+      <div class="note">
+        <strong>Önemli:</strong> Program tarayıcıda açılır. Bu normaldir. Uygulama kendi bilgisayarınızda çalışır.
+        Yapılandırılmış kütüphane ve literatür hizmetleri ağ istekleri yapabilir; tüm özelliklerin çevrimdışı çalışması garanti edilmez.
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Nasıl başlatılır?</h2>
+        <ol>
+          <li>Başlat Menüsü'nden veya masaüstü kısayolundan <strong>MaterialScope Beta</strong>'yı açın.</li>
+          <li>Tarayıcı penceresi açıldığında uygulama kullanıma hazırdır.</li>
+          <li>Kurulum paketi öncelikle 8501 portunu, gerekirse boş bir portu kullanır. Dash'in varsayılan portu 8050'dir.</li>
+          <li>Gerekirse dosyanızı yükleyin ve içe aktarma uyarılarını kontrol edin.</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <h2>Temel test alanları</h2>
+        <p>Analiz çıktıları bilimsel doğrulama gerektirir.</p>
+        <ul>
+          <li>DSC analizi</li>
+          <li>TGA analizi</li>
+          <li>DTA analizi</li>
+          <li>Karşılaştırma Alanı</li>
+          <li>Toplu Şablon Uygulayıcı</li>
+          <li>Rapor / dışa aktarma</li>
+          <li>.axisbench proje kaydetme ve yeniden açma (eski .scopezip / .thermozip açma desteklenir)</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>Önizleme alanları (etkinleştirildiğinde)</h2>
+        <ul>
+          <li>Kinetik analiz</li>
+          <li>Pik dekonvolüsyonu</li>
+        </ul>
+        <p>Bu alanları kararlı sonuç gibi değerlendirmeyin.</p>
+      </section>
+
+      <section class="card">
+        <h2>Dosya yükleme</h2>
+        <ul>
+          <li>Önerilen dosyalar: CSV, TXT / TSV, XLSX / XLS</li>
+          <li>Dosyayı yükledikten sonra veri tipi ve kolon eşlemeyi kontrol edin.</li>
+          <li>İçe aktarma uyarısı varsa sonucu yorumlamadan önce dosyayı doğrulayın.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>Temel kullanım</h2>
+        <ol>
+          <li>Dosyanızı yükleyin.</li>
+          <li>Gerekirse kolonları düzeltin.</li>
+          <li>DSC veya TGA sayfasında analizi çalıştırın.</li>
+          <li>Sonucu kaydedin.</li>
+          <li>Rapor veya proje arşivi alın.</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <h2>Rapor ve proje</h2>
+        <ul>
+          <li>Rapor Merkezi sayfasından DOCX / PDF rapor alabilirsiniz.</li>
+          <li>CSV / XLSX dışa aktarma yapabilirsiniz.</li>
+          <li>Çalışmayı daha sonra açmak için .axisbench proje arşivi kaydedebilirsiniz.</li>
+          <li>Uygulamayı kapatmadan önce arşivi indirip diskte saklayın; oturum içinde sonuç kaydetmek kalıcı yedek değildir. Özgün ölçüm dosyalarını ayrıca saklayın.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>Sorun olursa</h2>
+        <ul>
+          <li>Mümkünse giriş dosyasını saklayın.</li>
+          <li>Ekran görüntüsü alın.</li>
+          <li>İlgili .axisbench dosyasını (veya eski .scopezip / .thermozip dosyasını) ekleyin.</li>
+          <li>Destek tanılama çıktısını dışa aktarın.</li>
+        </ul>
+        <p>Destek tanılama çıktısı Rapor Merkezi içindeki destek alanından alınabilir.</p>
+      </section>
+
+      <section class="card">
+        <h2>Bilimsel dikkat notu</h2>
+        <ul>
+          <li>Şüpheli içe aktarma varsa analizi doğrudan güvenilir kabul etmeyin.</li>
+          <li>Eksik kalibrasyon bilgisi varsa sonucu tam doğrulanmış saymayın.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

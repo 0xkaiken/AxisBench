@@ -1,0 +1,92 @@
+{
+  "cod": {
+    "provider_id": "cod",
+    "provider_name": "COD",
+    "analysis_type": "XRD",
+    "source_url": "https://www.crystallography.net/cod/",
+    "cif_base_url": "https://www.crystallography.net/cod/{source_id}.cif",
+    "license_name": "CC0-1.0",
+    "license_text": "",
+    "attribution": "Powder-pattern references derived from COD crystal structures.",
+    "priority": 100
+  },
+  "materials_project": {
+    "provider_id": "materials_project",
+    "provider_name": "Materials Project",
+    "analysis_type": "XRD",
+    "source_url": "https://materialsproject.org/",
+    "material_base_url": "https://materialsproject.org/materials/{source_id}",
+    "license_name": "Materials Project Terms of Use",
+    "license_text": "",
+    "attribution": "Powder-pattern references derived from Materials Project crystal structures.",
+    "priority": 70
+  },
+  "openspecy": {
+    "provider_id": "openspecy",
+    "provider_name": "OpenSpecy",
+    "analysis_types": [
+      "FTIR",
+      "RAMAN"
+    ],
+    "source_url": "https://github.com/wincowgerDEV/OpenSpecy-package",
+    "raw_rds_url": "https://osf.io/download/kzv3n/",
+    "license_name": "Per-record (mixed provenance)",
+    "license_text": "Mixed provenance; Open Specy asks that the library be treated as non-commercial. Contributing organization kept per record. Cite: Cowger et al. (2021) Microplastic Spectral Classification Needs an Open Source Community: Open Specy to the Rescue! Analytical Chemistry 93(21), 7543-7548.",
+    "attribution": "Spectral references normalized from the Open Specy reference library (Moore Institute for Plastic Pollution Research).",
+    "priority": 100
+  },
+  "rod": {
+    "provider_id": "rod",
+    "provider_name": "ROD",
+    "analysis_type": "RAMAN",
+    "source_url": "https://solsa.crystallography.net/rod/new.html",
+    "search_url": "https://solsa.crystallography.net/rod/result.php",
+    "record_base_url": "https://solsa.crystallography.net/rod/{source_id}.rod",
+    "jcamp_base_url": "https://solsa.crystallography.net/rod/{source_id}.jdx",
+    "license_name": "CC0-1.0",
+    "license_text": "",
+    "attribution": "Spectral references normalized from ROD mineral library records.",
+    "priority": 80
+  },
+  "rruff": {
+    "provider_id": "rruff",
+    "provider_name": "RRUFF",
+    "analysis_types": [
+      "FTIR",
+      "RAMAN",
+      "XRD"
+    ],
+    "source_url": "https://www.rruff.net/",
+    "download_base_url": "https://www.rruff.net/zipped_data_files/",
+    "default_archives": {
+      "RAMAN": [
+        "raman/excellent_oriented.zip",
+        "raman/excellent_unoriented.zip"
+      ],
+      "FTIR": [
+        "infrared/RAW.zip"
+      ],
+      "XRD": [
+        "powder/DIF.zip"
+      ]
+    },
+    "record_base_url": "https://www.rruff.net/odr/rruff_sample/{source_id}",
+    "license_name": "RRUFF Project terms (citation required)",
+    "license_text": "Lafuente B, Downs R T, Yang H, Stone N (2015) The power of databases: the RRUFF project. In: Highlights in Mineralogical Crystallography, T Armbruster and R M Danisi, eds. Berlin, Germany, W. De Gruyter, pp 1-30.",
+    "attribution": "Mineral Raman, infrared and powder-diffraction references from the RRUFF Project (University of Arizona).",
+    "priority": 90
+  },
+  "jarvis": {
+    "provider_id": "jarvis",
+    "provider_name": "JARVIS-DFT",
+    "analysis_type": "XRD",
+    "source_url": "https://jarvis.nist.gov/",
+    "dataset_url": "https://ndownloader.figshare.com/files/64391379",
+    "dataset_version": "2025.09.24",
+    "material_base_url": "https://www.ctcms.nist.gov/~knc6/static/JARVIS-DFT/{source_id}.xml",
+    "license_name": "CC-BY-4.0",
+    "license_text": "Choudhary K et al. (2020) The joint automated repository for various integrated simulations (JARVIS) for data-driven materials design. npj Computational Materials 6, 173.",
+    "attribution": "Powder-pattern references derived from NIST JARVIS-DFT crystal structures.",
+    "priority": 60
+  }
+}

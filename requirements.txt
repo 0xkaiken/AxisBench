@@ -1,0 +1,56 @@
+streamlit>=1.39.0
+# Dash must ship its native FastAPI backend (4.2+): the combined server passes
+# the MaterialScope FastAPI app as Dash's server, so the Flask default server
+# and any WSGI bridge are dead paths. The [fastapi] extra is the documented
+# dependency contract for that backend (janus rides in dash's base deps).
+dash[fastapi]>=4.2,<5
+dash-bootstrap-components>=1.6.0
+fastapi>=0.133.0
+# Security floors: Starlette URL/auth and form parsing advisories, plus
+# multipart parser fixes. FastAPI 0.133+ supports Starlette 1.x.
+starlette>=1.3.1
+python-multipart>=0.0.32
+uvicorn>=0.30.0
+# Dash also installs Flask/Werkzeug; keep its Windows safe_join fix.
+Werkzeug>=3.1.9
+
+numpy>=1.26,<3
+pandas>=2.2,<3
+scipy>=1.11.0
+pybaselines>=1.1.0
+lmfit>=1.3.0
+
+# Plotly 6+ dropped Kaleido v0 support; static PNG export is validated with
+# the Kaleido v1 line against a real Chrome/Chromium (see PR-3 evidence).
+plotly>=6.1.1,<8
+kaleido>=1,<2
+Pillow>=13.0.0
+
+openpyxl>=3.1.0
+python-docx>=1.0.0
+reportlab>=4.0.0
+
+# httpx <0.29 is an intentional compatibility ceiling: FastAPI/Starlette's
+# TestClient and this repo's HTTP clients are validated only on the 0.27-0.28
+# series, and httpx 0.x may break on each minor bump (0.29 did not exist when
+# this ceiling was set). Any migration belongs in a dedicated dependency-
+# upgrade PR after testing against newer Starlette TestClient behavior.
+httpx>=0.27,<0.29
+# Updated CA trust after the October 2026 emSign incident, and urllib3 fixes.
+certifi>=2026.10.19
+urllib3>=2.8.0
+python-dotenv>=1.0.0
+# Fernet encryption at rest for per-user API keys (backend/user_secrets.py).
+cryptography>=50.0.2
+# IANA time-zone database for zoneinfo (Windows and slim images ship none).
+tzdata>=2024.1
+
+# Claude API for LLM-assisted reporting (backend/llm.py). anthropic 1.x uses
+# its own httpx2 transport, so it does not interact with the httpx ceiling.
+anthropic>=1.8,<2
+
+pymatgen>=2025.1
+mp-api>=0.45
+pyreadr>=0.5
+# OpenSpecy library .rds files are S3 list objects pyreadr cannot read.
+rdata>=1.0

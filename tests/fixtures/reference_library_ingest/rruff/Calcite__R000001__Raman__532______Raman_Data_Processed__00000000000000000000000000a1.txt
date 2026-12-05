@@ -1,0 +1,14 @@
+##NAMES=Calcite
+##RRUFFID=R000001
+##IDEAL CHEMISTRY=Ca(CO_3_)
+##LOCALITY=Fixture locality
+##URL=https://example.invalid/rruff/R000001
+##FILETYPE=Raman Processed
+##RAMAN WAVELENGTH=532
+
+900.0, 10.0
+1000.0, 20.0
+1086.0, 510.0
+1200.0, 15.0
+1300.0, 10.0
+##END=

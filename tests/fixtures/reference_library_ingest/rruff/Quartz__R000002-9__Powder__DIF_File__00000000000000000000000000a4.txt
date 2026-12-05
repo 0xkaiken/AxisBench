@@ -1,0 +1,13 @@
+      Quartz
+Fixture DIF table written by hand for tests.
+
+            X-RAY WAVELENGTHS:   1.540562  1.544390
+            BOUNDS ON TWO THETA:    5.0  90.0
+
+               2-THETA          INTENSITY       D-SPACING   H   K   L
+            20.86 / 20.91    21.00 / 10.50       4.2550     1   0   0
+            26.64 / 26.71   100.00 / 50.00       3.3435     1   0   1
+            50.14 / 50.27    13.00 /  6.50       1.8180     1   1   2
+           118.00 / 118.4     5.00 /  2.50       0.8970     4   1   0
+================================================================================
+       XPOW fixture footer

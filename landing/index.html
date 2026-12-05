@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AxisBench: XRD, FTIR, Raman, DSC and TGA analysis software</title>
+<meta name="description" content="Open-source workbench for DSC, TGA, DTA, FTIR, Raman and XRD data. Match against 826k open reference spectra and powder patterns; reports cite their sources.">
+<meta name="theme-color" content="#f4f1ea">
+<script>
+  /* Light by default; a saved choice from the theme switch wins. Runs before paint. */
+  (function () {
+    var t = "light";
+    try { if (localStorage.getItem("ms-theme") === "dark") t = "dark"; } catch (e) {}
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<meta property="og:site_name" content="AxisBench">
+<meta property="og:title" content="AxisBench: XRD, FTIR, Raman, DSC and TGA analysis software">
+<meta property="og:description" content="Six characterization techniques in one open-source workspace, matched against 826k open references. Reports that cite their sources.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://github.com/0xkaiken/AxisBench">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="/landing/brand/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AxisBench: every peak, traced to its source. DSC, TGA, DTA, FTIR, Raman and XRD.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "AxisBench",
+      "url": "https://github.com/0xkaiken/AxisBench",
+      "codeRepository": "https://github.com/0xkaiken/AxisBench",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "applicationCategory": "ScientificApplication",
+      "applicationSubCategory": "Materials characterization",
+      "operatingSystem": "Web browser",
+      "description": "Open-source analysis workbench for DSC, TGA, DTA, FTIR, Raman and XRD data in one project, with library matching against open reference spectra and powder patterns and reports that cite the literature they rely on.",
+      "featureList": [
+        "DSC, TGA and DTA thermal analysis with onset, peak and mass-loss steps",
+        "FTIR and Raman spectrum processing and library matching",
+        "XRD phase identification against COD, Materials Project, JARVIS-DFT and RRUFF",
+        "Kissinger, Ozawa-Flynn-Wall and Friedman kinetics",
+        "Literature retrieval from OpenAlex",
+        "CSV, XLSX, PNG, DOCX and PDF export"
+      ]
+    }
+  ]
+}
+</script>
+<link rel="icon" href="/landing/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/landing/brand/axisbench-icon-app.svg">
+<link rel="preload" href="/landing/fonts/Redaction-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/landing/fonts/HostGrotesk-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/landing/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" data-nav>
+  <div class="nav__inner wrap">
+    <a class="brand" href="/" aria-label="AxisBench home">
+      <svg class="brand__logo" viewBox="28 26 332 244" aria-hidden="true"><g transform="translate(24 24)"><g class="brand__chart"><path d="M14 236 L14 8"/><path d="M8 16 L14 6 L20 16"/><path d="M14 236 L330 236"/><path d="M322 230 L332 236 L322 242"/><path d="M244 236 C260 236 264 96 275 96 C286 96 290 236 306 236"/></g><g class="brand__ticks"><path d="M38 236 L38 231"/><path d="M62 236 L62 231"/><path d="M86 236 L86 231"/><path d="M110 236 L110 227"/><path d="M134 236 L134 231"/><path d="M158 236 L158 231"/><path d="M182 236 L182 231"/><path d="M206 236 L206 227"/><path d="M14 212 L19 212"/><path d="M14 188 L19 188"/><path d="M14 164 L19 164"/><path d="M14 140 L23 140"/><path d="M14 116 L19 116"/><path d="M14 92 L19 92"/><path d="M14 68 L19 68"/><path d="M14 44 L23 44"/></g><path class="brand__type" d="M37.52 121.08 56.98 67.12H65.79L85.25 121.08H78.1L72.71 105.73H50.06L44.66 121.08ZM52.26 99.34H70.5L61.38 72.82Z M87.34 121.08 102.16 100.41 88.1 80.8H95.55L106.11 96.0L116.37 80.8H123.97L110.06 100.56L124.66 121.08H117.21L106.11 104.82L94.94 121.08Z M131.31 121.08V80.8H137.69V121.08ZM131.16 74.49V67.04H137.84V74.49Z M161.52 121.99Q153.24 121.99 148.9 118.15Q144.57 114.32 144.12 108.39L150.8 107.93Q151.41 111.58 153.81 113.75Q156.2 115.91 161.52 115.91Q165.62 115.91 167.87 114.58Q170.11 113.25 170.11 110.29Q170.11 108.69 169.39 107.63Q168.66 106.56 166.54 105.77Q164.41 104.97 160.3 104.21Q154.68 103.14 151.49 101.55Q148.3 99.95 147 97.67Q145.71 95.39 145.71 92.2Q145.71 86.8 149.7 83.35Q153.69 79.89 160.99 79.89Q166.31 79.89 169.69 81.75Q173.07 83.61 174.82 86.58Q176.57 89.54 176.95 92.81L170.26 93.26Q169.96 90.38 167.87 88.17Q165.78 85.97 160.84 85.97Q156.5 85.97 154.45 87.64Q152.4 89.31 152.4 91.9Q152.4 94.86 154.3 96.27Q156.2 97.67 161.52 98.58Q167.45 99.57 170.79 101.09Q174.14 102.61 175.47 104.85Q176.8 107.1 176.8 110.29Q176.8 115.84 172.5 118.91Q168.21 121.99 161.52 121.99Z M42.99 193.28V139.32H61.54Q71.11 139.32 75.9 142.82Q80.69 146.31 80.69 153.84Q80.69 158.4 78.14 161.47Q75.6 164.55 71.11 165.39Q76.66 166.15 79.81 169.68Q82.97 173.22 82.97 178.46Q82.97 185.83 78.18 189.56Q73.39 193.28 64.58 193.28ZM49.53 162.65H61.54Q67.46 162.65 70.66 160.41Q73.85 158.17 73.85 154.14Q73.85 145.7 61.54 145.7H49.53ZM49.53 186.9H64.58Q70.12 186.9 73.13 184.62Q76.13 182.34 76.13 178.08Q76.13 173.82 73.13 171.43Q70.12 169.04 64.58 169.04H49.53Z M106.49 194.19Q100.79 194.19 96.65 191.61Q92.51 189.02 90.27 184.27Q88.02 179.52 88.02 173.14Q88.02 166.76 90.27 162.04Q92.51 157.33 96.57 154.71Q100.64 152.09 106.19 152.09Q111.43 152.09 115.46 154.56Q119.49 157.03 121.73 161.74Q123.97 166.45 123.97 173.22V175.12H94.71Q95.09 181.58 98.17 184.84Q101.25 188.11 106.49 188.11Q110.44 188.11 112.99 186.25Q115.54 184.39 116.52 181.35L123.36 181.88Q121.77 187.28 117.32 190.73Q112.88 194.19 106.49 194.19ZM94.71 169.49H116.98Q116.52 163.64 113.6 160.9Q110.67 158.17 106.19 158.17Q101.55 158.17 98.55 161.02Q95.55 163.87 94.71 169.49Z M130.4 193.28V153.0H136.25L136.4 160.22Q138 156.04 141.3 154.06Q144.61 152.09 148.79 152.09Q153.42 152.09 156.43 154.14Q159.43 156.19 160.91 159.65Q162.39 163.11 162.39 167.36V193.28H156.01V169.19Q156.01 163.56 153.99 160.64Q151.98 157.71 147.42 157.71Q142.78 157.71 139.78 160.64Q136.78 163.56 136.78 169.19V193.28Z M187.28 194.19Q181.66 194.19 177.52 191.61Q173.38 189.02 171.1 184.27Q168.82 179.52 168.82 173.14Q168.82 166.76 171.1 162.04Q173.38 157.33 177.52 154.71Q181.66 152.09 187.28 152.09Q194.28 152.09 198.84 155.7Q203.4 159.31 204.38 166.07L197.7 166.53Q197.01 162.5 194.2 160.33Q191.39 158.17 187.28 158.17Q181.74 158.17 178.62 162.16Q175.5 166.15 175.5 173.14Q175.5 180.13 178.62 184.12Q181.74 188.11 187.28 188.11Q191.39 188.11 194.2 185.83Q197.01 183.55 197.7 178.99L204.38 179.45Q203.4 186.14 198.84 190.16Q194.28 194.19 187.28 194.19Z M210.05 193.28V139.32H216.43V159.31Q218.03 155.58 221.22 153.84Q224.41 152.09 228.59 152.09Q235.13 152.09 238.59 156.34Q242.04 160.6 242.04 167.36V193.28H235.66V169.19Q235.66 157.71 227.22 157.71Q222.36 157.71 219.4 160.68Q216.43 163.64 216.43 169.26V193.28Z"/></g></svg>
+    </a>
+    <nav class="nav__links" aria-label="Primary">
+      <a href="#workflow">Workflow</a>
+      <a href="#techniques">Techniques</a>
+      <a href="#reports">Reports</a>
+      <a href="#data">Libraries</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/0xkaiken/AxisBench" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <div class="nav__actions">
+      <button class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Dark theme" data-theme-switch>
+        <span class="theme-switch__knob"></span>
+      </button>
+      <a class="link-quiet" href="/auth/login">Sign in</a>
+      <a class="btn btn--ink btn--sm" href="/app/">Open AxisBench</a>
+      <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" data-menu-toggle>
+        <span></span><span></span><span class="sr-only">Menu</span>
+      </button>
+    </div>
+  </div>
+  <div class="nav__mobile" id="mobile-menu" hidden>
+    <a href="#workflow">Workflow</a>
+    <a href="#techniques">Techniques</a>
+    <a href="#reports">Reports</a>
+    <a href="#data">Libraries</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/0xkaiken/AxisBench" target="_blank" rel="noopener">GitHub</a>
+    <a href="/auth/login">Sign in</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- Hero -->
+  <section class="hero" id="top">
+    <div class="wrap hero__inner">
+      <div class="hero__copy">
+        <p class="hero__eyebrow enter" style="--d:0ms">
+          <span class="fam fam--thermal">DSC</span><span class="fam fam--thermal">TGA</span><span class="fam fam--thermal">DTA</span><span class="fam fam--spectral">FTIR</span><span class="fam fam--spectral">Raman</span><span class="fam fam--diffraction">XRD</span>
+        </p>
+        <h1 class="hero__title enter" style="--d:80ms">Every peak, traced to its <span class="pixel hero__source">source.</span></h1>
+        <p class="hero__sub enter" style="--d:160ms">Open-source workbench for thermal, spectral and diffraction data. Reports cite the literature they rely on.</p>
+        <div class="hero__ctas enter" style="--d:240ms">
+          <a class="btn btn--ink btn--lg" href="/app/">Open AxisBench <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
+          <a class="btn btn--ghost btn--lg" href="#workflow">See the workflow</a>
+        </div>
+      </div>
+
+      <figure class="hero__figure enter" style="--d:200ms">
+        <div class="rec" data-recorder>
+          <div class="rec__head">
+            <span class="rec__live"><span class="pulse"></span>6-channel recorder</span>
+            <span class="rec__note">Synthetic traces, not measured data</span>
+            <span class="rec__acq tnum" data-acq>Acquiring</span>
+          </div>
+          <div class="rec__body" data-rec-body></div>
+          <div class="rec__foot">
+            <span class="legend"><i style="background:var(--thermal)"></i>Thermal</span>
+            <span class="legend"><i style="background:var(--spectral)"></i>Spectral</span>
+            <span class="legend"><i style="background:var(--diffraction)"></i>Diffraction</span>
+            <span class="rec__hint">Hover a channel to inspect</span>
+          </div>
+        </div>
+        <figcaption class="figcap"><span>Fig. 0</span>Six techniques, one project, one time axis for every decision.</figcaption>
+      </figure>
+    </div>
+    <img class="hero__art" src="/landing/art/hero-range.png" alt="" width="1440" height="258" aria-hidden="true">
+  </section>
+
+  <!-- Spec band -->
+  <section class="specband band" aria-label="At a glance">
+    <dl class="wrap specband__list">
+      <div><dt>License</dt><dd>MIT open source</dd></div>
+      <div><dt>Run mode</dt><dd>Local Python or self-hosted Docker</dd></div>
+      <div><dt>Reference libraries</dt><dd><span data-lib-total-short>826k</span> open references</dd></div>
+      <div><dt>Exports</dt><dd>CSV, XLSX, PNG, DOCX, PDF</dd></div>
+    </dl>
+  </section>
+  <img class="seam" src="/landing/art/seam-up.png" alt="" aria-hidden="true">
+
+  <!-- Problem -->
+  <section class="problem">
+    <div class="wrap problem__inner">
+      <div class="problem__copy reveal">
+        <p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>01 · The problem</p>
+        <h2 class="h2">The data rarely breaks. The record around it does.</h2>
+        <p class="lede">A trace leaves the instrument clean. Then it passes through a spreadsheet for the baseline, a plotting tool for the figure and a document for the report. Each hand-off drops something.</p>
+        <p class="body">AxisBench keeps those steps inside one project, so every number can be traced back to its source file and the choices made on the way.</p>
+      </div>
+      <figure class="chain reveal" data-chain>
+        <svg viewBox="0 0 780 300" class="chain__svg" aria-hidden="true" data-chain-svg></svg>
+        <figcaption class="figcap"><span>Fig. 1</span>Above, the usual hand-off chain. Below, one connected project.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Workflow -->
+  <section class="workflow" id="workflow">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>02 · Workflow</p>
+        <h2 class="h2">Six stages. One connected record.</h2>
+        <p class="lede">Each stage keeps what it did beside your result. Pick a stage to see what it stores.</p>
+      </div>
+      <div class="workflow__grid">
+        <ol class="stages" data-stages>
+          <li class="stage" data-stage="0">
+            <span class="stage__n">01</span>
+            <h3><button class="stage__btn" type="button" data-stage-btn>Import and review</button></h3>
+            <p class="stage__lead">See what was detected before anything is computed.</p>
+            <p>Drop CSV, TXT, TSV, Excel, JCAMP-DX or XY exports. Columns are mapped to the technique's axes and quality warnings surface at import, not after the figure is made.</p>
+            <div class="stage__fig" data-inline-fig="import"></div>
+          </li>
+          <li class="stage" data-stage="1">
+            <span class="stage__n">02</span>
+            <h3><button class="stage__btn" type="button" data-stage-btn>Processing decisions</button></h3>
+            <p class="stage__lead">Every transform is a named, parameterised choice.</p>
+            <p>Savitzky-Golay smoothing, derivatives, normalisation and linear, rubberband, spline or ALS baselines. Parameters are saved with the output and reusable as presets across a batch.</p>
+            <div class="stage__fig" data-inline-fig="process"></div>
+          </li>
+          <li class="stage" data-stage="2">
+            <span class="stage__n">03</span>
+            <h3><button class="stage__btn" type="button" data-stage-btn>Analysis</button></h3>
+            <p class="stage__lead">Technique-specific results, not generic curve fitting.</p>
+            <p>Onset and endset tangents, peak temperature, FWHM and integrated area. TGA mass-loss steps with DTG, peak deconvolution, and Kissinger, Ozawa-Flynn-Wall and Friedman kinetics.</p>
+            <div class="stage__fig" data-inline-fig="analyse"></div>
+          </li>
+          <li class="stage" data-stage="3">
+            <span class="stage__n">04</span>
+            <h3><button class="stage__btn" type="button" data-stage-btn>Comparison</button></h3>
+            <p class="stage__lead">Overlay runs from the same project on shared axes.</p>
+            <p>Batches, heating rates or suppliers side by side. Each curve keeps its link to the file and processing that produced it, so a difference in the plot can be traced.</p>
+            <div class="stage__fig" data-inline-fig="compare"></div>
+          </li>
+          <li class="stage" data-stage="4">
+            <span class="stage__n">05</span>
+            <h3><button class="stage__btn" type="button" data-stage-btn>Scientific context</button></h3>
+            <p class="stage__lead">Library matches and literature, next to the data.</p>
+            <p>Candidates are ranked against the full hosted library, from Open Specy and RRUFF spectra to COD and JARVIS-DFT powder patterns. Relevant papers are retrieved from OpenAlex and attached to the peaks they support. Interpretation stays yours.</p>
+            <div class="stage__fig" data-inline-fig="context"></div>
+          </li>
+          <li class="stage" data-stage="5">
+            <span class="stage__n">06</span>
+            <h3><button class="stage__btn" type="button" data-stage-btn>Export</button></h3>
+            <p class="stage__lead">Report-ready outputs and a project you can reopen.</p>
+            <p>Data as CSV or XLSX, figures as PNG, reports as DOCX or PDF. The whole workspace downloads as a zip you own and can open again later.</p>
+            <div class="stage__fig" data-inline-fig="export"></div>
+          </li>
+        </ol>
+        <div class="workflow__sticky" aria-hidden="true">
+          <div class="workflow__fig" data-sticky-fig></div>
+          <div class="workflow__meta">
+            <span class="figcap__n" data-fig-n>Fig. 2.1</span>
+            <span class="dots" data-dots></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Techniques -->
+  <section class="techniques" id="techniques">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>03 · Techniques</p>
+        <h2 class="h2">Modality-aware, not one size fits all.</h2>
+        <p class="lede">Thermal, spectral and diffraction data ask different questions. Each technique gets its own axes, workflow and result tables.</p>
+      </div>
+      <div class="tech reveal">
+        <div class="tech__list" role="tablist" aria-label="Techniques" data-tech-list></div>
+        <div class="tech__panel" role="tabpanel" data-tech-panel>
+          <div class="tech__plot">
+            <svg viewBox="0 0 800 320" preserveAspectRatio="none" data-tech-svg aria-hidden="true"></svg>
+            <div class="tech__axis" data-tech-axis></div>
+          </div>
+          <div class="tech__detail">
+            <p class="tech__what" data-tech-what></p>
+            <ul class="tech__bullets" data-tech-bullets></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Grounded reports -->
+  <img class="seam" src="/landing/art/seam-down.png" alt="" aria-hidden="true">
+  <section class="reports band" id="reports">
+    <div class="wrap">
+      <div class="reports__head reveal"><p class="eyebrow eyebrow--on-band"><i class="eyebrow__mark" aria-hidden="true"></i>04 · Reports</p></div>
+      <h2 class="manifesto reveal">No sentence without a <span class="pixel t-thermal">source.</span></h2>
+      <p class="lede lede--center reveal">Report text is assembled from your computed results and papers we actually retrieved. Hover a claim to see what stands behind it.</p>
+      <div class="sheet reveal" data-sheet>
+        <article class="sheet__page">
+          <header class="sheet__head">
+            <span>Results and discussion</span>
+            <code>sample_PET_03</code>
+          </header>
+          <p>
+            The FTIR spectrum shows a strong carbonyl band at
+            <mark tabindex="0" data-note="1">1713 cm<sup>-1</sup></mark><sup class="ref">[1]</sup>
+            with aromatic ring modes near
+            <mark tabindex="0" data-note="2">1505 and 1408 cm<sup>-1</sup></mark>.
+            The spectrum matches
+            <mark tabindex="0" data-note="3">poly(ethylene terephthalate)</mark>
+            in the reference library. DSC shows a melting endotherm with a peak at
+            <mark tabindex="0" data-note="4">252.4 °C</mark>,
+            <mark tabindex="0" data-note="5">consistent with semicrystalline PET</mark><sup class="ref">[2]</sup>.
+          </p>
+          <footer class="sheet__refs">
+            <p>[1] Band assignment reference, retrieved via OpenAlex. DOI in export.</p>
+            <p>[2] Thermal behaviour reference, retrieved via OpenAlex. DOI in export.</p>
+          </footer>
+        </article>
+        <aside class="sheet__margin" aria-label="Sources">
+          <p data-note-for="1"><b>Peak table</b>FTIR, ALS baseline, band maximum 1713.2 cm<sup>-1</sup></p>
+          <p data-note-for="2"><b>Peak table</b>Two bands above prominence threshold</p>
+          <p data-note-for="3"><b>Library match</b>Open Specy record, attribution kept, HQI 0.94</p>
+          <p data-note-for="4"><b>DSC event</b>Onset 246.1 °C, peak 252.4 °C, 10 K/min</p>
+          <p data-note-for="5"><b>Literature</b>Two papers retrieved via OpenAlex</p>
+        </aside>
+        <p class="sheet__cap figcap"><span>Fig. 4</span>Illustrative excerpt. Every highlighted claim resolves to a value, a record or a paper.</p>
+      </div>
+    </div>
+  </section>
+
+  <img class="seam" src="/landing/art/seam-up.png" alt="" aria-hidden="true">
+
+  <!-- Record -->
+  <section class="record">
+    <div class="wrap record__inner">
+      <div class="record__copy reveal">
+        <p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>05 · Provenance</p>
+        <h2 class="h2">What a project remembers.</h2>
+        <p class="lede">Reproducibility is not a badge. It is the specific set of things stored beside every result.</p>
+        <ul class="pillars">
+          <li><h3>Presets and batch runs</h3><p>Save a configuration per technique and apply it across many files. The parameters are in the output.</p></li>
+          <li><h3>Validation and provenance</h3><p>Issues, warnings, review flags and calibration state travel with each number.</p></li>
+          <li><h3>Private by default</h3><p>Projects belong to your account. Share them with your lab only when you choose, and export the workspace as a zip anytime.</p></li>
+        </ul>
+      </div>
+      <div class="ledger reveal" data-ledger>
+        <div class="ledger__head"><span><b>Provenance</b><code>results.json / result_0007</code></span><span class="ledger__tag">Illustrative</span></div>
+        <div class="ledger__status"><span class="chip chip--warn">Status: review</span><span class="chip chip--ok">Reference checked</span><span class="chip chip--cite">2 DOIs attached</span></div>
+        <ol class="ledger__rows" data-ledger-rows></ol>
+        <p class="ledger__foot"><span class="caret"></span>Every field is written when the result is saved.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Open data -->
+  <img class="seam" src="/landing/art/seam-down.png" alt="" aria-hidden="true">
+  <section class="opendata opendata--stats band" id="data">
+    <div class="wrap">
+      <div class="section-head section-head--split reveal">
+        <div><p class="eyebrow eyebrow--on-band"><i class="eyebrow__mark" aria-hidden="true"></i>06 · Open libraries</p>
+        <h2 class="h2">Six open libraries, searched in full.</h2></div>
+        <p class="lede">Every reference below comes from an open scientific project and is searched on every match, not a demo subset. Each record keeps its source license and attribution.</p>
+      </div>
+
+      <div class="catalog reveal" data-catalog>
+        <div class="catalog__head">
+          <span class="catalog__live"><span class="pulse" data-catalog-pulse hidden></span><span data-catalog-status>Catalog published 28 September 2026</span></span>
+          <span class="catalog__total"><b class="tnum" data-lib-total>826,470</b> references in the production catalog</span>
+        </div>
+        <dl class="catalog__grid">
+          <div class="catalog__cell" style="--c:var(--spectral)">
+            <dt>FTIR</dt>
+            <dd class="catalog__n tnum" data-lib-count="FTIR">20,762</dd>
+            <dd class="catalog__what">infrared spectra</dd>
+            <dd class="catalog__from">Open Specy, RRUFF</dd>
+          </div>
+          <div class="catalog__cell" style="--c:var(--spectral)">
+            <dt>Raman</dt>
+            <dd class="catalog__n tnum" data-lib-count="RAMAN">36,062</dd>
+            <dd class="catalog__what">Raman spectra</dd>
+            <dd class="catalog__from">Open Specy, RRUFF, ROD</dd>
+          </div>
+          <div class="catalog__cell catalog__cell--wide" style="--c:var(--diffraction)">
+            <dt>XRD</dt>
+            <dd class="catalog__n tnum" data-lib-count="XRD">769,646</dd>
+            <dd class="catalog__what">reference powder patterns</dd>
+            <dd class="catalog__from">COD, Materials Project, JARVIS-DFT, RRUFF</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <img class="seam" src="/landing/art/seam-up.png" alt="" aria-hidden="true">
+
+  <section class="opendata opendata--match">
+    <div class="wrap">
+      <div class="match">
+        <div class="match__copy reveal">
+          <h3 class="match__title">How a match is made.</h3>
+          <ol class="match__steps">
+            <li>
+              <b>Your processed data goes in.</b>
+              <p>Peaks and baseline come from the processing you chose. For XRD, the wavelength is read from the file or starts at Cu Kα1, and the project records which one it was.</p>
+            </li>
+            <li>
+              <b>The whole library is ranked.</b>
+              <p>XRD candidates are ranked across every pattern with an exact score bound, so no prefilter can drop the true phase. Spectra are compared curve against curve, and peak overlap is checked for the shortlist.</p>
+            </li>
+            <li>
+              <b>A phase has to explain your pattern.</b>
+              <p>Matching a reference's own few peaks is not enough. The XRD score also weighs how much of your observed intensity the phase accounts for, and the evidence table shows both sides.</p>
+            </li>
+            <li>
+              <b>The record comes with it.</b>
+              <p>Each candidate links to its source entry, with the license and citation carried into your export. Candidates are evidence for your interpretation, not a verdict.</p>
+            </li>
+          </ol>
+        </div>
+        <figure class="match__fig reveal" data-match-fig>
+          <div class="match__panel">
+            <div class="match__panel-head"><span>Observed pattern against two candidates</span><span>Illustrative</span></div>
+            <svg viewBox="0 0 560 314" class="match__svg" aria-hidden="true" data-match-svg></svg>
+            <div class="match__rows" data-match-rows></div>
+          </div>
+          <figcaption class="figcap"><span>Fig. 5</span>Synthetic peaks. Graphite's strongest reflection lines up with the observed one, but 9 of 12 observed peaks stay unexplained (red ticks). Quartz explains all of them.</figcaption>
+        </figure>
+      </div>
+
+      <h3 class="sources__title reveal">Where the references come from</h3>
+      <div class="sources reveal" role="table" aria-label="Reference library sources">
+        <div class="sources__row sources__row--head" role="row">
+          <span role="columnheader">Source</span><span role="columnheader">Records in the catalog</span><span role="columnheader">What it provides</span><span role="columnheader">Terms</span><span role="columnheader">Cost</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--spectral)">
+          <span role="cell"><a class="sources__name" href="https://openspecy.org" target="_blank" rel="noopener">Open Specy</a></span>
+          <span role="cell" class="sources__tags"><i>FTIR <b class="tnum">19,937</b></i><i>Raman <b class="tnum">20,922</b></i></span>
+          <span role="cell" class="sources__what">Community spectral library from the Moore Institute for Plastic Pollution Research</span>
+          <span role="cell" class="sources__terms">Mixed provenance, contributing organization kept on every record. <a class="sources__download" href="/open-data/openspecy.zip" download>Free download, no account</a></span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--spectral)">
+          <span role="cell"><a class="sources__name" href="https://www.rruff.net/" target="_blank" rel="noopener">RRUFF</a><small>University of Arizona</small></span>
+          <span role="cell" class="sources__tags"><i>FTIR <b class="tnum">825</b></i><i>Raman <b class="tnum">14,007</b></i><i>XRD <b class="tnum">3,009</b></i></span>
+          <span role="cell" class="sources__what">Measured mineral spectra and powder patterns from characterised, well-documented samples</span>
+          <span role="cell" class="sources__terms">Free with citation, Lafuente et al. 2015</span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--spectral)">
+          <span role="cell"><a class="sources__name" href="https://solsa.crystallography.net/rod/" target="_blank" rel="noopener">ROD</a><small>Raman Open Database</small></span>
+          <span role="cell" class="sources__tags"><i>Raman <b class="tnum">1,133</b></i></span>
+          <span role="cell" class="sources__what">Mineral Raman spectra as JCAMP-DX records</span>
+          <span role="cell" class="sources__terms">CC0</span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--diffraction)">
+          <span role="cell"><a class="sources__name" href="https://www.crystallography.net/cod/" target="_blank" rel="noopener">COD</a><small>Crystallography Open Database</small></span>
+          <span role="cell" class="sources__tags"><i>XRD <b class="tnum">518,358</b></i></span>
+          <span role="cell" class="sources__what">Crystal structures used to compute reference powder patterns</span>
+          <span role="cell" class="sources__terms">CC0</span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--diffraction)">
+          <span role="cell"><a class="sources__name" href="https://materialsproject.org" target="_blank" rel="noopener">Materials Project</a></span>
+          <span role="cell" class="sources__tags"><i>XRD <b class="tnum">154,377</b></i></span>
+          <span role="cell" class="sources__what">Computed crystal structures for reference patterns</span>
+          <span role="cell" class="sources__terms">Materials Project terms of use</span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--diffraction)">
+          <span role="cell"><a class="sources__name" href="https://jarvis.nist.gov/" target="_blank" rel="noopener">JARVIS-DFT</a><small>NIST</small></span>
+          <span role="cell" class="sources__tags"><i>XRD <b class="tnum">93,902</b></i></span>
+          <span role="cell" class="sources__what">DFT-computed crystal structures for reference patterns</span>
+          <span role="cell" class="sources__terms">CC BY 4.0</span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--thermal)">
+          <span role="cell"><a class="sources__name sources__name--logo" href="https://openalex.org" target="_blank" rel="noopener" aria-label="OpenAlex"><img class="sources__logo sources__logo--light" src="/landing/brand/openalex-lockup.png" alt="" width="143" height="26"><img class="sources__logo sources__logo--dark" src="/landing/brand/openalex-lockup-white.png" alt="" width="143" height="26"></a></span>
+          <span role="cell" class="sources__tags"><i>Literature, searched live</i></span>
+          <span role="cell" class="sources__what">Open scholarly index behind the citations in your reports</span>
+          <span role="cell" class="sources__terms">CC0 metadata</span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+      </div>
+      <p class="opendata__note reveal">Record counts are from the catalog published on 28 September 2026. Each source keeps its own license. Attribution travels with every matched record and every exported report.</p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="faq" id="faq">
+    <div class="wrap faq__grid">
+      <div class="reveal"><p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>07 · FAQ</p>
+      <h2 class="h2">Questions, answered.</h2></div>
+      <div class="faq__list reveal">
+        <details>
+          <summary>Is AxisBench free and open source?</summary>
+          <p>Yes. AxisBench is released under the MIT License on GitHub. All six techniques, multi-run comparison, open library matching, literature search, and report exports are included with no usage limits.</p>
+        </details>
+        <details>
+          <summary>Where is my data kept?</summary>
+          <p>When you run AxisBench locally, everything stays on your computer. Download a <code>.axisbench</code> project archive from the Project page to save your workspace on disk. On a self-hosted multi-user server, projects are stored privately per account on the server's volume.</p>
+        </details>
+        <details>
+          <summary>Where do the reference libraries come from?</summary>
+          <p>From six open projects: Open Specy, ROD and RRUFF for FTIR and Raman spectra, and COD, Materials Project, JARVIS-DFT and RRUFF for XRD powder patterns. Literature metadata comes from OpenAlex. Each source keeps its own license and attribution.</p>
+        </details>
+        <details>
+          <summary>Does AI write my reports?</summary>
+          <p>Reports work deterministically without any AI by default. If you enable <code>MATERIALSCOPE_LLM_ENABLED=1</code> with your own Anthropic API key, AxisBench can draft a Results and Discussion section grounded strictly in your computed results and retrieved references.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<img class="seam seam--footer" src="/landing/art/seam-down.png" alt="" aria-hidden="true">
+<footer class="footer">
+  <div class="wrap footer__inner">
+    <div class="footer__brand">
+      <a class="brand" href="/" aria-label="AxisBench home">
+        <svg class="brand__logo" viewBox="28 26 332 244" aria-hidden="true"><g transform="translate(24 24)"><g class="brand__chart"><path d="M14 236 L14 8"/><path d="M8 16 L14 6 L20 16"/><path d="M14 236 L330 236"/><path d="M322 230 L332 236 L322 242"/><path d="M244 236 C260 236 264 96 275 96 C286 96 290 236 306 236"/></g><g class="brand__ticks"><path d="M38 236 L38 231"/><path d="M62 236 L62 231"/><path d="M86 236 L86 231"/><path d="M110 236 L110 227"/><path d="M134 236 L134 231"/><path d="M158 236 L158 231"/><path d="M182 236 L182 231"/><path d="M206 236 L206 227"/><path d="M14 212 L19 212"/><path d="M14 188 L19 188"/><path d="M14 164 L19 164"/><path d="M14 140 L23 140"/><path d="M14 116 L19 116"/><path d="M14 92 L19 92"/><path d="M14 68 L19 68"/><path d="M14 44 L23 44"/></g><path class="brand__type" d="M37.52 121.08 56.98 67.12H65.79L85.25 121.08H78.1L72.71 105.73H50.06L44.66 121.08ZM52.26 99.34H70.5L61.38 72.82Z M87.34 121.08 102.16 100.41 88.1 80.8H95.55L106.11 96.0L116.37 80.8H123.97L110.06 100.56L124.66 121.08H117.21L106.11 104.82L94.94 121.08Z M131.31 121.08V80.8H137.69V121.08ZM131.16 74.49V67.04H137.84V74.49Z M161.52 121.99Q153.24 121.99 148.9 118.15Q144.57 114.32 144.12 108.39L150.8 107.93Q151.41 111.58 153.81 113.75Q156.2 115.91 161.52 115.91Q165.62 115.91 167.87 114.58Q170.11 113.25 170.11 110.29Q170.11 108.69 169.39 107.63Q168.66 106.56 166.54 105.77Q164.41 104.97 160.3 104.21Q154.68 103.14 151.49 101.55Q148.3 99.95 147 97.67Q145.71 95.39 145.71 92.2Q145.71 86.8 149.7 83.35Q153.69 79.89 160.99 79.89Q166.31 79.89 169.69 81.75Q173.07 83.61 174.82 86.58Q176.57 89.54 176.95 92.81L170.26 93.26Q169.96 90.38 167.87 88.17Q165.78 85.97 160.84 85.97Q156.5 85.97 154.45 87.64Q152.4 89.31 152.4 91.9Q152.4 94.86 154.3 96.27Q156.2 97.67 161.52 98.58Q167.45 99.57 170.79 101.09Q174.14 102.61 175.47 104.85Q176.8 107.1 176.8 110.29Q176.8 115.84 172.5 118.91Q168.21 121.99 161.52 121.99Z M42.99 193.28V139.32H61.54Q71.11 139.32 75.9 142.82Q80.69 146.31 80.69 153.84Q80.69 158.4 78.14 161.47Q75.6 164.55 71.11 165.39Q76.66 166.15 79.81 169.68Q82.97 173.22 82.97 178.46Q82.97 185.83 78.18 189.56Q73.39 193.28 64.58 193.28ZM49.53 162.65H61.54Q67.46 162.65 70.66 160.41Q73.85 158.17 73.85 154.14Q73.85 145.7 61.54 145.7H49.53ZM49.53 186.9H64.58Q70.12 186.9 73.13 184.62Q76.13 182.34 76.13 178.08Q76.13 173.82 73.13 171.43Q70.12 169.04 64.58 169.04H49.53Z M106.49 194.19Q100.79 194.19 96.65 191.61Q92.51 189.02 90.27 184.27Q88.02 179.52 88.02 173.14Q88.02 166.76 90.27 162.04Q92.51 157.33 96.57 154.71Q100.64 152.09 106.19 152.09Q111.43 152.09 115.46 154.56Q119.49 157.03 121.73 161.74Q123.97 166.45 123.97 173.22V175.12H94.71Q95.09 181.58 98.17 184.84Q101.25 188.11 106.49 188.11Q110.44 188.11 112.99 186.25Q115.54 184.39 116.52 181.35L123.36 181.88Q121.77 187.28 117.32 190.73Q112.88 194.19 106.49 194.19ZM94.71 169.49H116.98Q116.52 163.64 113.6 160.9Q110.67 158.17 106.19 158.17Q101.55 158.17 98.55 161.02Q95.55 163.87 94.71 169.49Z M130.4 193.28V153.0H136.25L136.4 160.22Q138 156.04 141.3 154.06Q144.61 152.09 148.79 152.09Q153.42 152.09 156.43 154.14Q159.43 156.19 160.91 159.65Q162.39 163.11 162.39 167.36V193.28H156.01V169.19Q156.01 163.56 153.99 160.64Q151.98 157.71 147.42 157.71Q142.78 157.71 139.78 160.64Q136.78 163.56 136.78 169.19V193.28Z M187.28 194.19Q181.66 194.19 177.52 191.61Q173.38 189.02 171.1 184.27Q168.82 179.52 168.82 173.14Q168.82 166.76 171.1 162.04Q173.38 157.33 177.52 154.71Q181.66 152.09 187.28 152.09Q194.28 152.09 198.84 155.7Q203.4 159.31 204.38 166.07L197.7 166.53Q197.01 162.5 194.2 160.33Q191.39 158.17 187.28 158.17Q181.74 158.17 178.62 162.16Q175.5 166.15 175.5 173.14Q175.5 180.13 178.62 184.12Q181.74 188.11 187.28 188.11Q191.39 188.11 194.2 185.83Q197.01 183.55 197.7 178.99L204.38 179.45Q203.4 186.14 198.84 190.16Q194.28 194.19 187.28 194.19Z M210.05 193.28V139.32H216.43V159.31Q218.03 155.58 221.22 153.84Q224.41 152.09 228.59 152.09Q235.13 152.09 238.59 156.34Q242.04 160.6 242.04 167.36V193.28H235.66V169.19Q235.66 157.71 227.22 157.71Q222.36 157.71 219.4 160.68Q216.43 163.64 216.43 169.26V193.28Z"/></g></svg>
+      </a>
+      <p class="footer__tag">Every peak, traced to its source.</p>
+    </div>
+    <nav class="footer__col footer__col--thermal" aria-label="Product">
+      <p class="footer__h">Product</p>
+      <a href="#workflow">Workflow</a>
+      <a href="#techniques">Techniques</a>
+      <a href="#reports">Reports</a>
+      <a href="#data">Libraries</a>
+      <a href="/xrd-phase-identification">XRD phase identification</a>
+      <a href="/ftir-spectrum-analysis">FTIR spectrum analysis</a>
+      <a href="/raman-spectrum-analysis">Raman spectrum analysis</a>
+      <a href="/dsc-analysis">DSC analysis</a>
+      <a href="/tga-analysis">TGA analysis</a>
+    </nav>
+    <nav class="footer__col footer__col--spectral" aria-label="Project">
+      <p class="footer__h">Project</p>
+      <a href="#faq">FAQ</a>
+      <a href="/app/">Open AxisBench</a>
+      <a href="/auth/login">Sign in</a>
+    </nav>
+    <nav class="footer__col footer__col--diffraction" aria-label="Open source">
+      <p class="footer__h">Open source</p>
+      <a href="https://github.com/0xkaiken/AxisBench" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/0xkaiken/AxisBench/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </nav>
+    <div class="footer__cta">
+      <h2 class="footer__title">Your next report, with <span class="pixel">receipts.</span></h2>
+      <p>Open source under the MIT License. Run locally or self-host for your lab.</p>
+      <a class="btn btn--paper btn--lg" href="/app/">Open AxisBench <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
+    </div>
+    <p class="footer__legal">Reference data from Open Specy, ROD, RRUFF, COD, Materials Project and JARVIS-DFT; literature metadata from OpenAlex. Used free of charge with attribution. Figures on this page use synthetic data. MIT License · © <span data-year>2026</span> AxisBench</p>
+  </div>
+</footer>
+
+<script src="/landing/app.js" defer></script>
+</body>
+</html>

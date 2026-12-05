@@ -1,0 +1,94 @@
+# AxisBench
+
+**[English](README.md) · [Türkçe](README.tr.md)**
+
+AxisBench, MIT lisanslı açık kaynaklı bir malzeme karakterizasyonu çalışma ortamıdır. DSC, TGA, DTA, FTIR, Raman ve XRD verilerini içe aktarma, işleme, referans kütüphanesi eşleştirme, karşılaştırma ve raporlama için tek bir çalışma alanında bir araya getirir.
+
+## Neler yapar?
+
+- **Termal analiz (DSC, TGA, DTA):** camsı geçiş (`Tg`) hesabı, erime ve kristalleşme pikleri, sinyal birimi ve ısıtma hızı bilindiğinde entalpi ve `dCp`, ISO 11358 kütle kaybı basamakları, DTG türev eğrileri, hedef sıcaklıklarda kalıntı kütle, pik dekonvolüsyonu ve çoklu ısıtma hızı kinetiği (Kissinger, Ozawa-Flynn-Wall, Kissinger-Akahira-Sunose, Friedman, Vyazovkin).
+- **Spektroskopi (FTIR, Raman):** dalga sayısı/dalga boyu ve geçirgenlik/absorbans dönüşümü, yumuşatma, taban çizgisi düzeltme (AsLS, doğrusal, rubberband vb.), normalizasyon, bant algılama, bölge integrasyonu ve açık spektral kütüphane eşleştirme (Open Specy, RRUFF, ROD).
+- **Toz kırınımı (XRD):** 2theta/d-aralığı işleme, yumuşatma ve arka plan giderme, pik bulma, açık referans desenlerine karşı nitel faz taraması (COD, Materials Project, JARVIS-DFT, RRUFF) ve isteğe bağlı Scherrer kristalit boyutu tahmini.
+- **Literatür ve dışa aktarma:** OpenAlex üzerinden canlı literatür araması, çoklu ölçüm karşılaştırması ve toplu şablon çalıştırma, CSV/XLSX tabloları, PNG figürleri, DOCX/PDF raporları ve `.axisbench` proje arşivleri (eski `.scopezip` ve `.thermozip` arşivleri de açılır).
+- **Desteklenen dosya biçimleri:** CSV, TXT, TSV, XLSX, XLS, tek spektrumlu JCAMP-DX (`.jdx`, `.dx`, `.jcamp`), XY/DAT ve ölçülmüş toz CIF dosyaları; analiz öncesinde sütun eşleştirme ve veri kalitesi uyarıları ile birlikte.
+
+## Yerel kurulum
+
+**Gereksinimler:** Python 3.11+ ve `pip`.
+
+```bash
+git clone https://github.com/0xkaiken/AxisBench.git
+cd AxisBench
+python -m venv .venv
+```
+
+Sanal ortamı etkinleştirin:
+
+```bash
+# Windows PowerShell
+.\.venv\Scripts\Activate.ps1
+
+# macOS / Linux
+source .venv/bin/activate
+```
+
+Paketi kurup sunucuyu başlatın:
+
+```bash
+pip install -e .
+python -m dash_app.server
+```
+
+Tarayıcıda [http://127.0.0.1:8050](http://127.0.0.1:8050) adresini açın.
+
+`python -m dash_app.server` komutu; Dash arayüzünü, tanıtım sayfalarını ve FastAPI arka ucunu aynı portta sunan tek bir süreç başlatır. Ayrı bir arka uç sunucusu çalıştırmanız gerekmez.
+
+## Geliştirme ve testler
+
+Geliştirme bağımlılıklarını kurun:
+
+```bash
+pip install -e ".[dev]"
+```
+
+Kontrolleri çalıştırın:
+
+```bash
+# Linter
+ruff check .
+
+# Birim ve entegrasyon testleri
+python -m pytest tests/ --ignore=tests/e2e -q
+
+# Tarayıcı E2E testleri (Playwright)
+python -m playwright install chromium
+python -m pytest tests/e2e -q
+```
+
+## Veri, kendi sunucunuzda barındırma ve isteğe bağlı servisler
+
+- **Proje arşivleri:** yerel modda çalışma alanları bellekte ve yerel otomatik kayıt günlüklerinde tutulur. Sunucuyu kapatmadan veya başka bir bilgisayara geçmeden önce Proje sayfasından `.axisbench` arşivini indirin ve özgün cihaz dosyalarınızı ayrıca saklayın.
+- **Referans kütüphaneleri:** AxisBench yerleşik örnek verilerle doğrudan çalışır; ayrıca açık veri sağlayıcılarından (COD, Materials Project, JARVIS-DFT, Open Specy, ROD, RRUFF) tam yerel veya sunucu tabanlı katalog oluşturmayı destekler. Ayrıntılar için [docs/reference_library_ingest.md](docs/reference_library_ingest.md) dosyasına bakın.
+- **Çok kullanıcılı barındırma (self-host):** AxisBench, bir Dockerfile ve isteğe bağlı Google OAuth kimlik doğrulaması içerir; kullanıcı bazlı çalışma alanı izolasyonu, ortak laboratuvar çalışma alanları ve isteğe bağlı yönetici özeti (`/app/admin`) sunar. Ayrıntılar için [docs/authentication-deployment.md](docs/authentication-deployment.md) ve [docs/landing-integration-contract.md](docs/landing-integration-contract.md) belgelerine bakın.
+- **İsteğe bağlı API anahtarı:** OAuth olmadan ağ üzerinden erişilen yerel kurulumlarda API uç noktalarını korumak için `python -m dash_app.server --token "YOUR_PRIVATE_TOKEN"` kullanabilirsiniz (`/health` kimlik doğrulaması istemez).
+- **İsteğe bağlı LLM rapor taslağı:** raporlar varsayılan olarak deterministiktir ve yapay zeka gerektirmez. Hesaplanan sonuçlara dayalı Results and Discussion taslağı üretmek için `MATERIALSCOPE_LLM_ENABLED=1` ve kendi Anthropic API anahtarınızı (`MATERIALSCOPE_LLM_API_KEY`) tanımlayabilirsiniz. İsteğe bağlı harcama sınırı olarak `MATERIALSCOPE_LLM_MONTHLY_BUDGET_USD` ayarlanabilir.
+- **İsteğe bağlı OpenAlex anahtarı:** literatür sorgularında daha yüksek hız limiti için `MATERIALSCOPE_OPENALEX_API_KEY` ayarlayabilirsiniz.
+- **Uyumluluk tanımlayıcıları:** geriye dönük uyumluluk için `MATERIALSCOPE_*` / `THERMOANALYZER_*` ortam değişkenleri, yerel veritabanı adları (`materialscope_users.db`, `~/.materialscope`) ve eski arşiv uzantıları korunur.
+
+## Diğer arayüzler
+
+Depoda ayrıca eski Streamlit tabanlı Windows kurulum paketi ([packaging/windows/README.md](packaging/windows/README.md), port 8501) ve yalnızca arka ucu çalıştıran deneysel Electron kabuğu ([desktop/electron/README.md](desktop/electron/README.md)) yer alır. Ana web arayüzü yukarıdaki birleşik Dash + FastAPI sunucusudur.
+
+## Bilimsel not
+
+Analiz çıktıları karakterizasyon süreçlerini destekler; özellikle nitel FTIR, Raman ve XRD eşleştirmeleri ile kinetik yorumlarda uzman doğrulamasının yerini tutmaz.
+
+## Katkıda bulunma
+
+Hata bildirimleri, pull request'ler ve belge iyileştirmeleri memnuniyetle karşılanır. Ayrıntılar için [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına bakın.
+
+## Lisans
+
+AxisBench, MIT Lisansı ile lisanslanmıştır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
+
+Üçüncü taraf referans veri setleri, yazı tipleri ve kaynak atıfları [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) dosyasında yer alır.

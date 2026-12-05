@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FTIR Spectrum Analysis and Library Matching | AxisBench</title>
+<meta name="description" content="Analyse FTIR spectra online: baselines, band table, %T to absorbance and band areas, then match against 20,762 open infrared spectra from Open Specy and RRUFF.">
+<meta name="theme-color" content="#f4f1ea">
+<script>
+  /* Light by default; a saved choice from the theme switch wins. Runs before paint. */
+  (function () {
+    var t = "light";
+    try { if (localStorage.getItem("ms-theme") === "dark") t = "dark"; } catch (e) {}
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<meta property="og:site_name" content="AxisBench">
+<meta property="og:title" content="FTIR spectrum analysis with open library matching">
+<meta property="og:description" content="Baselines, band table, absorbance conversion and band areas, matched against 20,762 open infrared spectra from Open Specy and RRUFF.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://github.com/0xkaiken/AxisBench">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="/landing/brand/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AxisBench: FTIR spectrum analysis and library matching.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/landing/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/landing/brand/axisbench-icon-app.svg">
+<link rel="preload" href="/landing/fonts/Redaction-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/landing/fonts/HostGrotesk-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/landing/styles.css">
+<link rel="stylesheet" href="/landing/technique.css">
+</head>
+<body style="--c:var(--spectral)">
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" data-nav>
+  <div class="nav__inner wrap">
+    <a class="brand" href="/" aria-label="AxisBench home">
+      <svg class="brand__logo" viewBox="28 26 332 244" aria-hidden="true"><g transform="translate(24 24)"><g class="brand__chart"><path d="M14 236 L14 8"/><path d="M8 16 L14 6 L20 16"/><path d="M14 236 L330 236"/><path d="M322 230 L332 236 L322 242"/><path d="M244 236 C260 236 264 96 275 96 C286 96 290 236 306 236"/></g><g class="brand__ticks"><path d="M38 236 L38 231"/><path d="M62 236 L62 231"/><path d="M86 236 L86 231"/><path d="M110 236 L110 227"/><path d="M134 236 L134 231"/><path d="M158 236 L158 231"/><path d="M182 236 L182 231"/><path d="M206 236 L206 227"/><path d="M14 212 L19 212"/><path d="M14 188 L19 188"/><path d="M14 164 L19 164"/><path d="M14 140 L23 140"/><path d="M14 116 L19 116"/><path d="M14 92 L19 92"/><path d="M14 68 L19 68"/><path d="M14 44 L23 44"/></g><path class="brand__type" d="M37.52 121.08 56.98 67.12H65.79L85.25 121.08H78.1L72.71 105.73H50.06L44.66 121.08ZM52.26 99.34H70.5L61.38 72.82Z M87.34 121.08 102.16 100.41 88.1 80.8H95.55L106.11 96.0L116.37 80.8H123.97L110.06 100.56L124.66 121.08H117.21L106.11 104.82L94.94 121.08Z M131.31 121.08V80.8H137.69V121.08ZM131.16 74.49V67.04H137.84V74.49Z M161.52 121.99Q153.24 121.99 148.9 118.15Q144.57 114.32 144.12 108.39L150.8 107.93Q151.41 111.58 153.81 113.75Q156.2 115.91 161.52 115.91Q165.62 115.91 167.87 114.58Q170.11 113.25 170.11 110.29Q170.11 108.69 169.39 107.63Q168.66 106.56 166.54 105.77Q164.41 104.97 160.3 104.21Q154.68 103.14 151.49 101.55Q148.3 99.95 147 97.67Q145.71 95.39 145.71 92.2Q145.71 86.8 149.7 83.35Q153.69 79.89 160.99 79.89Q166.31 79.89 169.69 81.75Q173.07 83.61 174.82 86.58Q176.57 89.54 176.95 92.81L170.26 93.26Q169.96 90.38 167.87 88.17Q165.78 85.97 160.84 85.97Q156.5 85.97 154.45 87.64Q152.4 89.31 152.4 91.9Q152.4 94.86 154.3 96.27Q156.2 97.67 161.52 98.58Q167.45 99.57 170.79 101.09Q174.14 102.61 175.47 104.85Q176.8 107.1 176.8 110.29Q176.8 115.84 172.5 118.91Q168.21 121.99 161.52 121.99Z M42.99 193.28V139.32H61.54Q71.11 139.32 75.9 142.82Q80.69 146.31 80.69 153.84Q80.69 158.4 78.14 161.47Q75.6 164.55 71.11 165.39Q76.66 166.15 79.81 169.68Q82.97 173.22 82.97 178.46Q82.97 185.83 78.18 189.56Q73.39 193.28 64.58 193.28ZM49.53 162.65H61.54Q67.46 162.65 70.66 160.41Q73.85 158.17 73.85 154.14Q73.85 145.7 61.54 145.7H49.53ZM49.53 186.9H64.58Q70.12 186.9 73.13 184.62Q76.13 182.34 76.13 178.08Q76.13 173.82 73.13 171.43Q70.12 169.04 64.58 169.04H49.53Z M106.49 194.19Q100.79 194.19 96.65 191.61Q92.51 189.02 90.27 184.27Q88.02 179.52 88.02 173.14Q88.02 166.76 90.27 162.04Q92.51 157.33 96.57 154.71Q100.64 152.09 106.19 152.09Q111.43 152.09 115.46 154.56Q119.49 157.03 121.73 161.74Q123.97 166.45 123.97 173.22V175.12H94.71Q95.09 181.58 98.17 184.84Q101.25 188.11 106.49 188.11Q110.44 188.11 112.99 186.25Q115.54 184.39 116.52 181.35L123.36 181.88Q121.77 187.28 117.32 190.73Q112.88 194.19 106.49 194.19ZM94.71 169.49H116.98Q116.52 163.64 113.6 160.9Q110.67 158.17 106.19 158.17Q101.55 158.17 98.55 161.02Q95.55 163.87 94.71 169.49Z M130.4 193.28V153.0H136.25L136.4 160.22Q138 156.04 141.3 154.06Q144.61 152.09 148.79 152.09Q153.42 152.09 156.43 154.14Q159.43 156.19 160.91 159.65Q162.39 163.11 162.39 167.36V193.28H156.01V169.19Q156.01 163.56 153.99 160.64Q151.98 157.71 147.42 157.71Q142.78 157.71 139.78 160.64Q136.78 163.56 136.78 169.19V193.28Z M187.28 194.19Q181.66 194.19 177.52 191.61Q173.38 189.02 171.1 184.27Q168.82 179.52 168.82 173.14Q168.82 166.76 171.1 162.04Q173.38 157.33 177.52 154.71Q181.66 152.09 187.28 152.09Q194.28 152.09 198.84 155.7Q203.4 159.31 204.38 166.07L197.7 166.53Q197.01 162.5 194.2 160.33Q191.39 158.17 187.28 158.17Q181.74 158.17 178.62 162.16Q175.5 166.15 175.5 173.14Q175.5 180.13 178.62 184.12Q181.74 188.11 187.28 188.11Q191.39 188.11 194.2 185.83Q197.01 183.55 197.7 178.99L204.38 179.45Q203.4 186.14 198.84 190.16Q194.28 194.19 187.28 194.19Z M210.05 193.28V139.32H216.43V159.31Q218.03 155.58 221.22 153.84Q224.41 152.09 228.59 152.09Q235.13 152.09 238.59 156.34Q242.04 160.6 242.04 167.36V193.28H235.66V169.19Q235.66 157.71 227.22 157.71Q222.36 157.71 219.4 160.68Q216.43 163.64 216.43 169.26V193.28Z"/></g></svg>
+    </a>
+    <nav class="nav__links" aria-label="Primary">
+      <a href="/#techniques">Techniques</a>
+      <a href="/#reports">Reports</a>
+      <a href="/#data">Libraries</a>
+      <a href="/#faq">FAQ</a>
+      <a href="https://github.com/0xkaiken/AxisBench" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <div class="nav__actions">
+      <button class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Dark theme" data-theme-switch>
+        <span class="theme-switch__knob"></span>
+      </button>
+      <a class="link-quiet" href="/auth/login">Sign in</a>
+      <a class="btn btn--ink btn--sm" href="/app/">Open AxisBench</a>
+      <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" data-menu-toggle>
+        <span></span><span></span><span class="sr-only">Menu</span>
+      </button>
+    </div>
+  </div>
+  <div class="nav__mobile" id="mobile-menu" hidden>
+    <a href="/#techniques">Techniques</a>
+    <a href="/#reports">Reports</a>
+    <a href="/#data">Libraries</a>
+    <a href="/#faq">FAQ</a>
+    <a href="https://github.com/0xkaiken/AxisBench" target="_blank" rel="noopener">GitHub</a>
+    <a href="/auth/login">Sign in</a>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero tp-hero">
+    <div class="wrap hero__inner">
+      <div class="hero__copy">
+        <p class="tp-crumbs"><a href="/">AxisBench</a><span aria-hidden="true">/</span><a href="/#techniques">Techniques</a><span aria-hidden="true">/</span><span>FTIR spectrum analysis</span></p>
+        <p class="hero__eyebrow"><span class="fam fam--spectral">FTIR</span><span class="fam fam--spectral">Infrared spectroscopy</span></p>
+        <h1 class="hero__title">FTIR spectrum analysis with open library matching.</h1>
+        <p class="hero__sub">Correct the baseline, build the band table and match your spectrum against 20,762 infrared spectra from Open Specy and RRUFF. Every step is a named setting saved with the result.</p>
+        <div class="hero__ctas">
+          <a class="btn btn--ink btn--lg" href="/app/">Open AxisBench <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
+          <a class="btn btn--ghost btn--lg" href="#computes">What it computes</a>
+        </div>
+      </div>
+      <figure class="tp-fields" aria-label="FTIR result">
+        <div class="tp-fields__head"><b>FTIR result</b><span>Field names, not sample data</span></div>
+        <dl>
+            <div><dt>Band position</dt><dd>cm⁻¹</dd></div>
+            <div><dt>Band intensity</dt><dd>on the recorded signal basis</dd></div>
+            <div><dt>Signal basis</dt><dd>%T, absorbance, normalised</dd></div>
+            <div><dt>Region area</dt><dd>per declared region</dd></div>
+            <div><dt>Library candidate</dt><dd>name, source entry</dd></div>
+            <div><dt>Similarity score</dt><dd>cosine or Pearson</dd></div>
+        </dl>
+        <p class="tp-fields__foot">Each value is saved with the processing settings and library version that produced it.</p>
+      </figure>
+    </div>
+    <img class="hero__art" src="/landing/art/hero-range.png" alt="" width="1440" height="258" aria-hidden="true">
+  </section>
+
+  <section class="specband band" aria-label="At a glance">
+    <dl class="wrap specband__list">
+      <div><dt>Reference spectra</dt><dd>20,762 open infrared spectra</dd></div>
+      <div><dt>Sources</dt><dd>Open Specy, RRUFF</dd></div>
+      <div><dt>Files</dt><dd>CSV, TXT, TSV, Excel, JCAMP-DX</dd></div>
+      <div><dt>License</dt><dd>MIT open source</dd></div>
+    </dl>
+  </section>
+  <img class="seam" src="/landing/art/seam-up.png" alt="" aria-hidden="true">
+
+  <section class="tp-section" id="computes">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>01 · What it computes</p>
+        <h2 class="h2">From raw spectrum to ranked candidates.</h2>
+        <p class="lede">Every transform is a named, parameterised step. Settings save as presets and run across a batch of spectra.</p>
+      </div>
+      <ul class="tp-grid">
+        <li class="tp-card"><h3>Axis and absorbance</h3><p>Wavenumber in cm⁻¹, or wavelength in µm or nm, converted on request. Transmittance converts to absorbance with A = −log₁₀ T.</p></li>
+        <li class="tp-card"><h3>Smoothing and baseline</h3><p>Savitzky–Golay, moving-average or Gaussian smoothing. AsLS, linear or rubberband baseline, with an optional baseline region.</p></li>
+        <li class="tp-card"><h3>Normalisation</h3><p>Vector, max or SNV normalisation, recorded with the result so spectra compare on the same basis.</p></li>
+        <li class="tp-card"><h3>Band table</h3><p>Bands are detected by prominence, distance and a maximum count. Each row records the axis unit and the signal it was found on.</p></li>
+        <li class="tp-card"><h3>Band areas</h3><p>Integrate the regions you declare, one line each with low and high limits and a label, and see which bands fall inside each region.</p></li>
+        <li class="tp-card"><h3>Library matching</h3><p>Cosine or Pearson similarity across the full library, with a candidate count and minimum score. Templates for general FTIR and functional-group screening.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <img class="seam" src="/landing/art/seam-down.png" alt="" aria-hidden="true">
+  <section class="opendata opendata--stats band" id="library">
+    <div class="wrap">
+      <div class="section-head section-head--split">
+        <div><p class="eyebrow eyebrow--on-band"><i class="eyebrow__mark" aria-hidden="true"></i>02 · Reference library</p>
+        <h2 class="h2">The whole library, searched on every match.</h2></div>
+        <p class="lede">Every reference in the open catalog is compared on every run, not a demo subset. Build or sync the catalog locally or on your own server.</p>
+      </div>
+      <div class="catalog tp-catalog">
+        <div class="catalog__head">
+          <span class="catalog__live">Catalog published 28 September 2026</span>
+          <span class="catalog__total">Open reference catalog</span>
+        </div>
+        <dl class="catalog__grid">
+          <div class="catalog__cell">
+            <dt>FTIR</dt>
+            <dd class="catalog__n tnum">20,762</dd>
+            <dd class="catalog__what">infrared spectra</dd>
+            <dd class="catalog__from">Open Specy, RRUFF</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <img class="seam" src="/landing/art/seam-up.png" alt="" aria-hidden="true">
+
+  <section class="tp-section">
+    <div class="wrap">
+      <h3 class="tp-h3">How a spectrum match is made</h3>
+      <ol class="tp-steps">
+        <li><b>Your processed spectrum goes in.</b><p>Smoothing, baseline and normalisation come from the settings you chose, and they are saved with the match.</p></li>
+        <li><b>The whole library is compared.</b><p>Your spectrum is compared curve against curve with all 20,762 FTIR references, then peak overlap is checked for the shortlist.</p></li>
+        <li><b>Candidates come with their scores.</b><p>Each candidate shows its similarity score and its spectrum beside yours. Candidates are evidence for your interpretation, not a verdict.</p></li>
+        <li><b>Sources stay attached.</b><p>Every record keeps its source and attribution in your export, and relevant papers retrieved from OpenAlex sit next to the result.</p></li>
+      </ol>
+      <h3 class="sources__title" style="margin-top:72px">Where the reference spectra come from</h3>
+      <div class="sources" role="table" aria-label="Reference library sources">
+        <div class="sources__row sources__row--head" role="row">
+          <span role="columnheader">Source</span><span role="columnheader">Records in the catalog</span><span role="columnheader">What it provides</span><span role="columnheader">Terms</span><span role="columnheader">Cost</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--spectral)">
+          <span role="cell"><a class="sources__name" href="https://openspecy.org" target="_blank" rel="noopener">Open Specy</a></span>
+          <span role="cell" class="sources__tags"><i>FTIR <b class="tnum">19,937</b></i></span>
+          <span role="cell" class="sources__what">Community spectral library from the Moore Institute for Plastic Pollution Research</span>
+          <span role="cell" class="sources__terms">Mixed provenance, contributing organization kept on every record. <a class="sources__download" href="/open-data/openspecy.zip" download>Free download, no account</a></span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+        <div class="sources__row" role="row" style="--c:var(--spectral)">
+          <span role="cell"><a class="sources__name" href="https://www.rruff.net/" target="_blank" rel="noopener">RRUFF</a><small>University of Arizona</small></span>
+          <span role="cell" class="sources__tags"><i>FTIR <b class="tnum">825</b></i></span>
+          <span role="cell" class="sources__what">Measured infrared spectra of characterised, well-documented mineral samples</span>
+          <span role="cell" class="sources__terms">Free with citation, Lafuente et al. 2015</span>
+          <span role="cell" class="sources__free">Free</span>
+        </div>
+      </div>
+      <p class="opendata__note">Record counts are from the catalog published on 28 September 2026. Each source keeps its own license, and attribution travels with every matched record and exported report.</p>
+    </div>
+  </section>
+
+  <section class="tp-section tp-section--alt" id="formats">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>03 · Files and limits</p>
+        <h2 class="h2">What goes in, and what it does not claim.</h2>
+      </div>
+      <div class="tp-split">
+        <div>
+          <h3 class="tp-h3">Supported files</h3>
+          <ul class="tp-list">
+          <li><b>CSV, TXT, TSV and Excel</b>Columns are mapped to the spectral axis and signal at import, and quality warnings show before anything is computed.</li>
+          <li><b>JCAMP-DX</b>Single-spectrum <code>.jdx</code>, <code>.dx</code> and <code>.jcamp</code> files with one <code>##XYDATA</code> block. Multi-block, NTUPLES and peak-table JCAMP files are not supported.</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="tp-h3">Limits</h3>
+          <ul class="tp-list">
+          <li><b>Candidates, not verdicts</b>A high similarity score is evidence for your interpretation, not an identification.</li>
+          <li><b>No invented assignments</b>The band table records what was detected. It does not label bands with functional groups on its own.</li>
+          <li><b>JCAMP-DX scope</b>One spectrum per file, as uncompressed <code>##XYDATA</code>.</li>
+          <li><b>Exports</b>Tables as CSV or XLSX, figures as PNG and reports as DOCX or PDF. The whole project downloads as a file you can reopen later.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tp-section">
+    <div class="wrap">
+      <h3 class="tp-h3">Other techniques in the same project</h3>
+      <p class="body">DSC, TGA, DTA, FTIR, Raman and XRD data live side by side in one AxisBench project. Export combined multi-technique DOCX and PDF reports from the same workspace.</p>
+      <nav class="tp-related" aria-label="Other techniques">
+        <a href="/xrd-phase-identification" style="--c:var(--diffraction)"><i aria-hidden="true"></i>XRD phase identification</a>
+        <a href="/raman-spectrum-analysis" style="--c:var(--spectral)"><i aria-hidden="true"></i>Raman spectrum analysis</a>
+        <a href="/dsc-analysis" style="--c:var(--thermal)"><i aria-hidden="true"></i>DSC analysis</a>
+        <a href="/tga-analysis" style="--c:var(--thermal)"><i aria-hidden="true"></i>TGA analysis</a>
+      </nav>
+      <div class="tp-cta">
+        <div>
+          <h2>Match your next FTIR spectrum.</h2>
+          <p>Open source under the MIT License with every technique and the full open reference libraries included. Run locally or self-host for your lab.</p>
+        </div>
+        <a class="btn btn--ink btn--lg" href="/app/">Open AxisBench <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<img class="seam seam--footer" src="/landing/art/seam-down.png" alt="" aria-hidden="true">
+<footer class="footer">
+  <div class="wrap footer__inner">
+    <div class="footer__brand">
+      <a class="brand" href="/" aria-label="AxisBench home">
+        <svg class="brand__logo" viewBox="28 26 332 244" aria-hidden="true"><g transform="translate(24 24)"><g class="brand__chart"><path d="M14 236 L14 8"/><path d="M8 16 L14 6 L20 16"/><path d="M14 236 L330 236"/><path d="M322 230 L332 236 L322 242"/><path d="M244 236 C260 236 264 96 275 96 C286 96 290 236 306 236"/></g><g class="brand__ticks"><path d="M38 236 L38 231"/><path d="M62 236 L62 231"/><path d="M86 236 L86 231"/><path d="M110 236 L110 227"/><path d="M134 236 L134 231"/><path d="M158 236 L158 231"/><path d="M182 236 L182 231"/><path d="M206 236 L206 227"/><path d="M14 212 L19 212"/><path d="M14 188 L19 188"/><path d="M14 164 L19 164"/><path d="M14 140 L23 140"/><path d="M14 116 L19 116"/><path d="M14 92 L19 92"/><path d="M14 68 L19 68"/><path d="M14 44 L23 44"/></g><path class="brand__type" d="M37.52 121.08 56.98 67.12H65.79L85.25 121.08H78.1L72.71 105.73H50.06L44.66 121.08ZM52.26 99.34H70.5L61.38 72.82Z M87.34 121.08 102.16 100.41 88.1 80.8H95.55L106.11 96.0L116.37 80.8H123.97L110.06 100.56L124.66 121.08H117.21L106.11 104.82L94.94 121.08Z M131.31 121.08V80.8H137.69V121.08ZM131.16 74.49V67.04H137.84V74.49Z M161.52 121.99Q153.24 121.99 148.9 118.15Q144.57 114.32 144.12 108.39L150.8 107.93Q151.41 111.58 153.81 113.75Q156.2 115.91 161.52 115.91Q165.62 115.91 167.87 114.58Q170.11 113.25 170.11 110.29Q170.11 108.69 169.39 107.63Q168.66 106.56 166.54 105.77Q164.41 104.97 160.3 104.21Q154.68 103.14 151.49 101.55Q148.3 99.95 147 97.67Q145.71 95.39 145.71 92.2Q145.71 86.8 149.7 83.35Q153.69 79.89 160.99 79.89Q166.31 79.89 169.69 81.75Q173.07 83.61 174.82 86.58Q176.57 89.54 176.95 92.81L170.26 93.26Q169.96 90.38 167.87 88.17Q165.78 85.97 160.84 85.97Q156.5 85.97 154.45 87.64Q152.4 89.31 152.4 91.9Q152.4 94.86 154.3 96.27Q156.2 97.67 161.52 98.58Q167.45 99.57 170.79 101.09Q174.14 102.61 175.47 104.85Q176.8 107.1 176.8 110.29Q176.8 115.84 172.5 118.91Q168.21 121.99 161.52 121.99Z M42.99 193.28V139.32H61.54Q71.11 139.32 75.9 142.82Q80.69 146.31 80.69 153.84Q80.69 158.4 78.14 161.47Q75.6 164.55 71.11 165.39Q76.66 166.15 79.81 169.68Q82.97 173.22 82.97 178.46Q82.97 185.83 78.18 189.56Q73.39 193.28 64.58 193.28ZM49.53 162.65H61.54Q67.46 162.65 70.66 160.41Q73.85 158.17 73.85 154.14Q73.85 145.7 61.54 145.7H49.53ZM49.53 186.9H64.58Q70.12 186.9 73.13 184.62Q76.13 182.34 76.13 178.08Q76.13 173.82 73.13 171.43Q70.12 169.04 64.58 169.04H49.53Z M106.49 194.19Q100.79 194.19 96.65 191.61Q92.51 189.02 90.27 184.27Q88.02 179.52 88.02 173.14Q88.02 166.76 90.27 162.04Q92.51 157.33 96.57 154.71Q100.64 152.09 106.19 152.09Q111.43 152.09 115.46 154.56Q119.49 157.03 121.73 161.74Q123.97 166.45 123.97 173.22V175.12H94.71Q95.09 181.58 98.17 184.84Q101.25 188.11 106.49 188.11Q110.44 188.11 112.99 186.25Q115.54 184.39 116.52 181.35L123.36 181.88Q121.77 187.28 117.32 190.73Q112.88 194.19 106.49 194.19ZM94.71 169.49H116.98Q116.52 163.64 113.6 160.9Q110.67 158.17 106.19 158.17Q101.55 158.17 98.55 161.02Q95.55 163.87 94.71 169.49Z M130.4 193.28V153.0H136.25L136.4 160.22Q138 156.04 141.3 154.06Q144.61 152.09 148.79 152.09Q153.42 152.09 156.43 154.14Q159.43 156.19 160.91 159.65Q162.39 163.11 162.39 167.36V193.28H156.01V169.19Q156.01 163.56 153.99 160.64Q151.98 157.71 147.42 157.71Q142.78 157.71 139.78 160.64Q136.78 163.56 136.78 169.19V193.28Z M187.28 194.19Q181.66 194.19 177.52 191.61Q173.38 189.02 171.1 184.27Q168.82 179.52 168.82 173.14Q168.82 166.76 171.1 162.04Q173.38 157.33 177.52 154.71Q181.66 152.09 187.28 152.09Q194.28 152.09 198.84 155.7Q203.4 159.31 204.38 166.07L197.7 166.53Q197.01 162.5 194.2 160.33Q191.39 158.17 187.28 158.17Q181.74 158.17 178.62 162.16Q175.5 166.15 175.5 173.14Q175.5 180.13 178.62 184.12Q181.74 188.11 187.28 188.11Q191.39 188.11 194.2 185.83Q197.01 183.55 197.7 178.99L204.38 179.45Q203.4 186.14 198.84 190.16Q194.28 194.19 187.28 194.19Z M210.05 193.28V139.32H216.43V159.31Q218.03 155.58 221.22 153.84Q224.41 152.09 228.59 152.09Q235.13 152.09 238.59 156.34Q242.04 160.6 242.04 167.36V193.28H235.66V169.19Q235.66 157.71 227.22 157.71Q222.36 157.71 219.4 160.68Q216.43 163.64 216.43 169.26V193.28Z"/></g></svg>
+      </a>
+      <p class="footer__tag">Every peak, traced to its source.</p>
+    </div>
+    <nav class="footer__col footer__col--thermal" aria-label="Product">
+      <p class="footer__h">Product</p>
+      <a href="/#workflow">Workflow</a>
+      <a href="/#techniques">Techniques</a>
+      <a href="/#reports">Reports</a>
+      <a href="/#data">Libraries</a>
+      <a href="/xrd-phase-identification">XRD phase identification</a>
+      <a href="/ftir-spectrum-analysis">FTIR spectrum analysis</a>
+      <a href="/raman-spectrum-analysis">Raman spectrum analysis</a>
+      <a href="/dsc-analysis">DSC analysis</a>
+      <a href="/tga-analysis">TGA analysis</a>
+    </nav>
+    <nav class="footer__col footer__col--spectral" aria-label="Project">
+      <p class="footer__h">Project</p>
+      <a href="/#faq">FAQ</a>
+      <a href="/app/">Open AxisBench</a>
+      <a href="/auth/login">Sign in</a>
+    </nav>
+    <nav class="footer__col footer__col--diffraction" aria-label="Open source">
+      <p class="footer__h">Open source</p>
+      <a href="https://github.com/0xkaiken/AxisBench" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/0xkaiken/AxisBench/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </nav>
+    <div class="footer__cta">
+      <h2 class="footer__title">Your next report, with <span class="pixel">receipts.</span></h2>
+      <p>Open source under the MIT License. Run locally or self-host for your lab.</p>
+      <a class="btn btn--paper btn--lg" href="/app/">Open AxisBench <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
+    </div>
+    <p class="footer__legal">Reference data from Open Specy, ROD, RRUFF, COD, Materials Project and JARVIS-DFT; literature metadata from OpenAlex. Used free of charge with attribution. MIT License · © <span data-year>2026</span> AxisBench</p>
+  </div>
+</footer>
+
+<script src="/landing/technique.js" defer></script>
+</body>
+</html>

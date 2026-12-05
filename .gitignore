@@ -1,0 +1,71 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.env
+.env.*
+.venv/
+venv/
+env/
+node_modules/
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.bg-shell/
+.codex/
+.gsd/
+.planning/
+.tmp/
+.tmp_*/
+.tmp_demo_review/
+.pytest-temp/
+.pytest_temp/
+pytest_temp/
+.ptmp/
+.ptmp_full_*/
+.artifacts/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+.DS_Store
+Thumbs.db
+release/
+support_logs/
+frontend/
+packaging/windows/build/
+packaging/windows/dist/
+packaging/windows/*.exe
+packaging/windows/*.msi
+packaging/windows/*.zip
+packaging/windows/*.log
+desktop/electron/node_modules/
+desktop/backend_bundle/dist/
+desktop/backend_bundle/build/
+*.tsbuildinfo
+python3
+
+# Generated/reference-library artifacts: keep source fixtures small and reviewed.
+build/reference_library_*/
+
+# Retired local-data directories: private experiments may live here but must
+# never be recommitted to the public tree.
+/sample_data/
+/test_data/
+/rag/
+
+# Runtime output (reports, exports, playwright captures) is generated content.
+output/
+
+# Local synthetic test fixtures for manual Phase 2 verification (not for release).
+/testing_data/
+
+# Browser E2E failure artifacts (screenshots, traces, server logs).
+tests/e2e/artifacts/

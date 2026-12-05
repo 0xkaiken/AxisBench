@@ -1,0 +1,138 @@
+name: CI
+
+# Authoritative test/lint signal for AxisBench.
+# PRs targeting main and pushes to main must keep this green.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests (python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      # kaleido v1.x locates a browser for static PNG export; runners ship Chrome.
+      BROWSER_PATH: /usr/bin/google-chrome
+      CHROME_BIN: /usr/bin/google-chrome
+      # Keep any accidental CWD-relative state inside the workspace, not $HOME.
+      MATERIALSCOPE_HOME: /tmp/materialscope-home
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install project through the packaging contract
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          python -m pip check
+
+      - name: Show resolved versions
+        run: |
+          python --version
+          python -m pip list | grep -Ei 'numpy|pandas|scipy|dash|plotly|kaleido|fastapi|httpx|pybaselines|lmfit'
+
+      - name: Run full test suite
+        # One worker per runner core; every test gets its own temp dir, home and free port.
+        run: python -m pytest tests/ -q --tb=short -rf -n auto
+
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff (version pinned in pyproject dev extra)
+        run: python -m pip install "$(grep -oE 'ruff==[0-9.]+' pyproject.toml)"
+
+      - name: Lint (ruff.toml contract)
+        run: ruff check . --output-format concise
+
+  e2e:
+    name: browser e2e (playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MATERIALSCOPE_HOME: /tmp/materialscope-e2e-home
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install project + browser harness
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+          python -m playwright install --with-deps chromium
+
+      - name: Run browser E2E suite
+        # Serial on purpose: with -n 3 each worker's server and Chromium competed for the
+        # runner's four cores and the suite took longer (12.3 min vs 11.5 min).
+        run: python -m pytest tests/e2e -q --tb=short -rf
+
+      - name: Upload E2E artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: tests/e2e/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  docker:
+    # Production runs this Dockerfile on an arm64 host. Build the same image on
+    # arm64 and boot it under the production startup contract (Google auth,
+    # secure cookies, durable volume) so a broken image or config fails here,
+    # not at deploy time.
+    name: docker image (arm64, production smoke)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t axisbench:ci .
+
+      - name: Boot in production mode
+        run: |
+          mkdir -p /tmp/axisbench-data
+          docker run -d --name axisbench -p 127.0.0.1:8050:8050             -e MATERIALSCOPE_ENV=production             -e MATERIALSCOPE_DEPLOYMENT_TOPOLOGY=single-replica             -e MATERIALSCOPE_BASE_URL=https://ci.axisbench.invalid             -e MATERIALSCOPE_HOME=/data/materialscope             -e MATERIALSCOPE_AUTH_PROVIDER=google             -e GOOGLE_CLIENT_ID=ci-client.apps.googleusercontent.com             -e GOOGLE_CLIENT_SECRET=ci-not-a-secret             -e MATERIALSCOPE_SESSION_SECRET="$(openssl rand -hex 32)"             -v /tmp/axisbench-data:/data/materialscope             axisbench:ci
+          status=starting
+          for _ in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' axisbench)
+            [ "$status" = healthy ] && break
+            [ "$(docker inspect -f '{{.State.Running}}' axisbench)" = true ] || break
+            sleep 3
+          done
+          docker logs axisbench 2>&1 | tail -40
+          echo "health: $status"
+          [ "$status" = healthy ]
+
+      - name: Smoke production routes
+        run: bash deploy/smoke.sh http://127.0.0.1:8050

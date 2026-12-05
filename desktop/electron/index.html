@@ -1,0 +1,1209 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MaterialScope Desktop</title>
+  <style>
+    :root {
+      --bg: #f3f6f9;
+      --surface: #ffffff;
+      --border: #dbe3ed;
+      --text: #1f2937;
+      --muted: #4b5563;
+      --brand: #0e7490;
+      --brand-dark: #115e75;
+      --sidebar-bg: #0f172a;
+      --sidebar-text: #dbe7f6;
+      --sidebar-muted: #8fa3bf;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app-shell {
+      display: grid;
+      grid-template-columns: 250px 1fr;
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: linear-gradient(180deg, #0f172a 0%, #14223a 100%);
+      color: var(--sidebar-text);
+      padding: 14px 12px;
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: 0.04em;
+      margin: 2px 6px 2px;
+    }
+    .brand-sub {
+      color: var(--sidebar-muted);
+      font-size: 0.75rem;
+      margin: 0 6px 12px;
+    }
+    .nav-group {
+      margin-top: 14px;
+    }
+    .lang-switch {
+      display: flex;
+      gap: 6px;
+      margin: 4px 6px 10px;
+    }
+    .lang-btn {
+      background: transparent;
+      color: var(--sidebar-text);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: rgba(14, 116, 144, 0.34);
+      border-color: rgba(125, 211, 252, 0.55);
+    }
+    .toggle-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 6px;
+      color: var(--sidebar-text);
+      font-size: 0.8rem;
+    }
+    .toggle-line input[type="checkbox"] {
+      accent-color: #0e7490;
+    }
+    .group-label {
+      color: var(--sidebar-muted);
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin: 8px 6px;
+      font-weight: 600;
+    }
+    .nav-item {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--sidebar-text);
+      text-align: left;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin: 2px 0;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .nav-item.active {
+      background: rgba(14, 116, 144, 0.22);
+      border-color: rgba(125, 211, 252, 0.35);
+    }
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(4px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topbar h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .status-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .pill {
+      background: #edf2f8;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 8px;
+    }
+    .content {
+      padding: 16px 18px 28px;
+      overflow-x: hidden;
+    }
+    .view {
+      display: none;
+    }
+    .view.active {
+      display: block;
+    }
+    .view-title {
+      margin: 0 0 12px;
+      font-size: 1.2rem;
+    }
+    .view-copy {
+      color: var(--muted);
+      margin: 0 0 14px;
+      font-size: 0.92rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .hero-card {
+      background: linear-gradient(130deg, #0e7490 0%, #155e75 100%);
+      color: #eaf8fb;
+      border-color: #0f5f75;
+    }
+    .hero-card .small,
+    .hero-card .muted {
+      color: #d8f2f8;
+    }
+    .hero-title {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+    .hero-copy {
+      margin: 0 0 12px;
+      font-size: 0.93rem;
+    }
+    .hero-actions {
+      margin: 10px 0 12px;
+    }
+    .hero-actions button {
+      background: #f8fdff;
+      color: #0f4f63;
+    }
+    .hero-actions button:hover {
+      background: #e8f5fb;
+    }
+    .hero-actions button:disabled {
+      opacity: 0.55;
+      color: #0f4f63;
+    }
+    .section-title {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .section-subtitle {
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .split-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .split-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .step-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+    }
+    .step-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #f8fafc;
+      padding: 8px 10px;
+    }
+    .step-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .step-value {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      font-size: 0.76rem;
+      font-weight: 600;
+      margin-right: 6px;
+      margin-bottom: 6px;
+    }
+    .badge-ok {
+      background: #e6f8f1;
+      color: #0f766e;
+      border-color: #9de4cf;
+    }
+    .badge-warn {
+      background: #fff8e8;
+      color: #9a5808;
+      border-color: #f6d18b;
+    }
+    .badge-fail {
+      background: #fdecec;
+      color: #b91c1c;
+      border-color: #f3b0b0;
+    }
+    .badge-neutral {
+      background: #edf2f8;
+      color: #475569;
+      border-color: #ced8e5;
+    }
+    .panel-soft {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .dataset-chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .dataset-chip {
+      background: #edf2f8;
+      border: 1px solid #cfdae8;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 0.78rem;
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    .compare-picks {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .compare-pick {
+      display: block;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    .compare-pick.selected {
+      border-color: #6db9ca;
+      background: #ecf7fa;
+    }
+    .compare-pick input {
+      margin-right: 6px;
+    }
+    .compare-flow {
+      border-left: 4px solid #0e7490;
+      padding-left: 10px;
+      margin-bottom: 10px;
+    }
+    .compare-step {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+    .analysis-step {
+      border-left: 4px solid #0e7490;
+      padding-left: 10px;
+      margin-bottom: 8px;
+    }
+    .analysis-step-title {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 700;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button {
+      background: var(--brand);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button:hover {
+      background: var(--brand-dark);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    code {
+      background: #eef2f7;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 10px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    input[type="text"], input:not([type]), select, textarea {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
+    }
+    select {
+      min-width: 180px;
+    }
+    .small {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid #dbe3ed;
+      padding: 6px 8px;
+      text-align: left;
+    }
+    th {
+      background: #eef2f7;
+    }
+    .ok { color: #0f766e; }
+    .fail { color: #b91c1c; }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+    }
+    .kv-item {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .kv-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 3px;
+    }
+    .kv-value {
+      font-size: 0.9rem;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .list-box {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .muted {
+      color: var(--muted);
+    }
+    .preview-locked {
+      opacity: 0.65;
+      cursor: default;
+    }
+    @media (max-width: 1020px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .nav-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .group-label {
+        width: 100%;
+      }
+      .nav-item {
+        width: auto;
+      }
+      .topbar {
+        position: static;
+      }
+      .split-2,
+      .split-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">MATERIALSCOPE</div>
+      <div class="brand-sub" id="brandSubtitle">Cihazdan bağımsız DSC/DTA/TGA/FTIR/RAMAN/XRD çalışma alanı</div>
+      <div class="lang-switch">
+        <button class="lang-btn active" id="langTrBtn" type="button">TR</button>
+        <button class="lang-btn" id="langEnBtn" type="button">EN</button>
+      </div>
+      <label class="toggle-line">
+        <input id="previewModulesToggle" type="checkbox" />
+        <span id="previewToggleLabel">Laboratuvar Önizleme Modüllerini Göster</span>
+      </label>
+
+      <div class="nav-group">
+        <div class="group-label" id="primaryGroupLabel">Ana Akış</div>
+        <button class="nav-item active" data-view="home" id="navHomeBtn">Veri Al</button>
+        <button class="nav-item" data-view="dsc" id="navDscBtn">DSC Analizi</button>
+        <button class="nav-item" data-view="dta" id="navDtaBtn">DTA Analizi</button>
+        <button class="nav-item" data-view="tga" id="navTgaBtn">TGA Analizi</button>
+        <button class="nav-item" data-view="ftir" id="navFtirBtn">FTIR Analizi</button>
+        <button class="nav-item" data-view="raman" id="navRamanBtn">Raman Analizi</button>
+        <button class="nav-item" data-view="xrd" id="navXrdBtn">XRD Analizi</button>
+        <button class="nav-item" data-view="compare" id="navCompareBtn">Karşılaştırma</button>
+        <button class="nav-item" data-view="library" id="navLibraryBtn">Kütüphane</button>
+        <button class="nav-item" data-view="export" id="navExportBtn">Rapor Merkezi</button>
+        <button class="nav-item" data-view="project" id="navProjectBtn">Proje Alanı</button>
+      </div>
+
+      <div class="nav-group" id="previewNavGroup" style="display:none;">
+        <div class="group-label" id="previewGroupLabel">Laboratuvar Önizlemesi</div>
+        <button class="nav-item preview-locked" disabled id="navPreviewKineticsBtn">Kinetik Analiz (Deneysel)</button>
+        <button class="nav-item preview-locked" disabled id="navPreviewDeconvBtn">Pik Dekonvolüsyonu (Deneysel)</button>
+      </div>
+
+      <div class="nav-group">
+        <div class="group-label" id="systemGroupLabel">Sistem</div>
+        <button class="nav-item" data-view="license" id="navLicenseBtn">Lisans ve Marka</button>
+        <button class="nav-item" data-view="diagnostics" id="navDiagnosticsBtn">Tanılama</button>
+      </div>
+
+      <div class="nav-group">
+        <div class="group-label" id="sidebarAboutTitle">MaterialScope Hakkında</div>
+        <p class="small" id="sidebarAboutCopy">
+          Kararlı kapsam: DSC/DTA/TGA/FTIR/RAMAN/XRD, Karşılaştırma Alanı, Kütüphane erişimi, Toplu Şablon Uygulayıcı, proje arşivi ve CSV/DOCX çıktıları.
+        </p>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <h1 id="pageTitle">Veri Al</h1>
+        <div class="status-pills">
+          <span class="pill" id="statusHealth">Sağlık: bilinmiyor</span>
+          <span class="pill" id="statusVersion">Sürüm: bilinmiyor</span>
+          <span class="pill" id="statusWorkspace">Çalışma Alanı: yok</span>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="view active" id="view-home">
+          <h2 class="view-title" id="homeViewTitle">Veri Al</h2>
+          <p class="view-copy" id="homeViewCopy">Termal ve spektral koşuları içe aktar, metadata’yı gözden geçir ve kararlı analiz akışına hazırla.</p>
+
+          <div class="card hero-card">
+            <h3 class="hero-title" id="homeHeroTitle">Çalışma Başlangıcı</h3>
+            <p class="hero-copy" id="homeHeroCopy">Projeyi aç, veriyi içe aktar ve analiz/karşılaştırma öncesi doğrulama sinyallerini kontrol et.</p>
+            <div class="row hero-actions">
+              <button id="newWorkspaceBtn">Yeni Proje</button>
+              <button id="openProjectBtn">Proje Arşivi Aç (.axisbench/.scopezip/.thermozip)</button>
+              <button id="saveProjectBtn" disabled>Projeyi Kaydet</button>
+              <button id="refreshWorkspaceContextBtn" disabled>Bağlamı Yenile</button>
+            </div>
+            <p id="homeProjectInfo" class="small">Aktif çalışma alanı yok.</p>
+            <div class="kv-grid">
+              <div class="kv-item">
+                <div class="kv-label">Yüklü Koşu</div>
+                <div class="kv-value" id="homeDatasetCountValue">0</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Kayıtlı Sonuç</div>
+                <div class="kv-value" id="homeResultCountValue">0</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Aktif Veri Seti</div>
+                <div class="kv-value" id="homeActiveDatasetValue">yok</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Son Sonuç</div>
+                <div class="kv-value" id="homeLatestResultValue">yok</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Karşılaştırma Seçimi</div>
+                <div class="kv-value" id="homeCompareCountValue">0</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Önerilen Sonraki Adım</div>
+                <div class="kv-value" id="homeNextStepValue">Yeni proje oluştur veya mevcut projeyi aç.</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Kaydedilme Zamanı</div>
+                <div class="kv-value" id="homeWorkspaceSavedAtValue">N/A</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="section-title" id="homeWorkflowTitle">Program Rehberi ve İş Akışı</h3>
+            <p class="section-subtitle" id="homeWorkflowSubtitle">Kararlı zincir: Veri Al → Karşılaştırma → DSC/DTA/TGA/FTIR/RAMAN → Toplu Şablon → Rapor/Proje</p>
+            <div class="step-list">
+              <div class="step-item">
+                <div class="step-label">Adım 1</div>
+                <div class="step-value" id="homeStepWorkspaceStatus">Çalışma alanı oluştur/aç</div>
+              </div>
+              <div class="step-item">
+                <div class="step-label">Adım 2</div>
+                <div class="step-value" id="homeStepImportStatus">En az bir veri seti içe aktar</div>
+              </div>
+              <div class="step-item">
+                <div class="step-label">Adım 3</div>
+                <div class="step-value" id="homeStepCompareStatus">Karşılaştırma seçimlerini belirle</div>
+              </div>
+              <div class="step-item">
+                <div class="step-label">Adım 4</div>
+                <div class="step-value" id="homeStepRunStatus">DSC/TGA analizi çalıştır</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="section-title" id="homeImportTitle">Veri İçe Aktar</h3>
+            <p class="section-subtitle" id="homeImportSubtitle">Dosyayı yükle, import güvenini ve doğrulama uyarılarını incele, sonra analize geç.</p>
+            <div class="row">
+              <button id="importDatasetBtn" disabled>Veri Seti İçe Aktar</button>
+              <label for="datasetTypeSelect" class="small" id="datasetTypeOverrideLabel">Tip Geçersiz Kılma</label>
+              <select id="datasetTypeSelect">
+                <option value="">Otomatik</option>
+                <option value="DSC">DSC</option>
+                <option value="TGA">TGA</option>
+                <option value="DTA">DTA</option>
+                <option value="FTIR">FTIR</option>
+                <option value="RAMAN">RAMAN</option>
+                <option value="XRD">XRD</option>
+              </select>
+            </div>
+            <div class="split-2" style="margin-top:10px;">
+              <div class="panel-soft" id="homeImportFeedbackPanel">Henüz bir içe aktarma işlemi yapılmadı.</div>
+              <div class="panel-soft" id="homeImportQualityPanel">Import güveni ve review rehberi, veri seti incelendikten sonra burada görünür.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="section-title" id="homeWorkspaceDatasetsTitle">Çalışma Alanı Veri Setleri</h3>
+            <p class="section-subtitle" id="homeWorkspaceDatasetsSubtitle">Aktif veri setini seç, karşılaştırma seçimini güncelle ve doğrulama durumunu denetle.</p>
+            <div id="homeSelectedDatasetPanel" class="panel-soft">Aktif veri seti seçilmedi.</div>
+            <div class="table-wrap" style="margin-top:10px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Kullan</th>
+                    <th>Aktif</th>
+                    <th>Karşılaştırma</th>
+                    <th>İncele</th>
+                    <th>Anahtar</th>
+                    <th>Tip</th>
+                    <th>Numune</th>
+                    <th>Doğrulama</th>
+                    <th>Uyarı</th>
+                    <th>Sorun</th>
+                  </tr>
+                </thead>
+                <tbody id="datasetsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="section-title" id="homeDatasetDetailTitle">Seçili Veri Seti Detayı</h3>
+            <p id="datasetDetailInfo" class="small">Veri seti detayı seçilmedi.</p>
+            <div id="datasetDetailPanel" class="muted">Metadata, doğrulama ve önizleme satırları için bir veri seti seç.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-compare">
+          <h2 class="view-title" id="compareViewTitle">Karşılaştırma Alanı</h2>
+          <p class="view-copy" id="compareViewCopy">Uyumlu koşuları seç, çalışma alanı notlarını kaydet ve ortak şablonla toplu yürütmeye geç.</p>
+
+          <div class="card">
+            <div class="compare-flow">
+              <p class="compare-step" id="compareStep1Title">Adım 1 - Karşılaştırma alanı durumunu gözden geçir</p>
+              <p id="compareMeta" class="small">Karşılaştırma metadata bilgisi henüz yüklenmedi.</p>
+            </div>
+            <div id="compareSummaryPanel" class="muted">Karşılaştırma alanı özeti burada görünecek.</div>
+            <div id="compareSelectedDatasetsPanel" class="dataset-chip-wrap"></div>
+          </div>
+
+          <div class="card">
+            <div class="compare-flow">
+              <p class="compare-step" id="compareStep2Title">Adım 2 - Seçili veri setlerini ve notları yönet</p>
+            </div>
+            <div class="row">
+              <label for="compareTypeSelect" id="compareAnalysisTypeLabel">Analiz Tipi</label>
+              <select id="compareTypeSelect">
+                <option value="DSC">DSC</option>
+                <option value="DTA">DTA</option>
+                <option value="TGA">TGA</option>
+                <option value="FTIR">FTIR</option>
+                <option value="RAMAN">RAMAN</option>
+                <option value="XRD">XRD</option>
+              </select>
+              <button id="addSelectedToCompareBtn" disabled>Seçili Veri Setini Ekle</button>
+              <button id="removeSelectedFromCompareBtn" disabled>Seçili Veri Setini Çıkar</button>
+              <button id="clearCompareSelectionBtn" disabled>Karşılaştırma Seçimini Temizle</button>
+            </div>
+            <div id="compareDatasetChecks" class="compare-picks"></div>
+            <label for="compareNotes" style="display:block;margin-top:10px;" id="compareNotesLabel">Çalışma Alanı Notları</label>
+            <textarea id="compareNotes" rows="4" style="width:100%;"></textarea>
+            <div class="row" style="margin-top:10px;">
+              <button id="refreshCompareBtn" disabled>Karşılaştırmayı Yenile</button>
+              <button id="saveCompareBtn" disabled>Karşılaştırma Seçimini Kaydet</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="compare-flow">
+              <p class="compare-step" id="compareStep3Title">Adım 3 - Seçili veri setlerinde toplu şablonu çalıştır</p>
+            </div>
+            <div class="row">
+              <label for="batchAnalysisTypeSelect" id="batchAnalysisLabel">Analiz</label>
+              <select id="batchAnalysisTypeSelect">
+                <option value="DSC">DSC</option>
+                <option value="DTA">DTA</option>
+                <option value="TGA">TGA</option>
+                <option value="FTIR">FTIR</option>
+                <option value="RAMAN">RAMAN</option>
+                <option value="XRD">XRD</option>
+              </select>
+              <label for="batchTemplateIdInput" id="batchTemplateLabel">Şablon ID</label>
+              <input id="batchTemplateIdInput" value="dsc.general" style="min-width:220px;" />
+              <button id="runBatchBtn" disabled>Karşılaştırma Seçiminde Batch Çalıştır</button>
+            </div>
+            <div id="compareBatchSummaryPanel" class="panel-soft" style="margin-top:10px;">
+              <div id="compareBatchStatsPanel"></div>
+              <p id="batchInfo" class="small">Henüz batch çalıştırılmadı.</p>
+            </div>
+            <div class="table-wrap" style="margin-top:10px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Veri Seti</th>
+                    <th>Durum</th>
+                    <th>Doğrulama</th>
+                    <th>Sonuç ID</th>
+                    <th>Başarısızlık Nedeni</th>
+                  </tr>
+                </thead>
+                <tbody id="batchSummaryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-dsc">
+          <h2 class="view-title" id="dscViewTitle">DSC Analizi</h2>
+          <p class="view-copy" id="dscViewCopy">Veri seti bağlamı, doğrulama görünürlüğü ve şablon sürekliliği ile DSC akışını adım adım yürüt.</p>
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dscStep1Title">Adım 1 - Aktif veri seti ve yöntem bağlamı</p>
+            </div>
+            <div id="dscActiveDatasetContextPanel" class="panel-soft">DSC bağlamını başlatmak için Veri Al sayfasından bir veri seti seç.</div>
+            <div id="dscMethodContextPanel" class="panel-soft" style="margin-top:10px;">DSC işlem bağlamı burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dscStep2Title">Adım 2 - Doğrulama ve hazır olma kontrolleri</p>
+            </div>
+            <div id="dscValidationPanel" class="panel-soft">Doğrulama özeti, veri seti incelendikten sonra görünür.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dscStep3Title">Adım 3 - DSC analizini çalıştır</p>
+            </div>
+            <div id="dscTemplateContextPanel" class="panel-soft">İş akışı şablon bağlamı burada görünecek.</div>
+            <div class="row" style="margin-top:10px;">
+              <button id="runDscAnalysisBtn" disabled>DSC Analizini Çalıştır</button>
+              <button id="inspectSelectedDatasetBtn">Seçili Veri Setini İncele</button>
+            </div>
+            <p id="dscAnalysisInfo" class="small">Henüz DSC analizi çalıştırılmadı.</p>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dscStep4Title">Adım 4 - Kayıtlı sonuç bağlamı</p>
+            </div>
+            <div id="dscResultSummaryPanel" class="panel-soft">Henüz DSC sonuç bağlamı yok.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-dta">
+          <h2 class="view-title" id="dtaViewTitle">DTA Analizi</h2>
+          <p class="view-copy" id="dtaViewCopy">Kararlı DTA akışını veri seti bağlamı, doğrulama görünürlüğü ve şablon sürekliliği ile adım adım yürüt.</p>
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dtaStep1Title">Adım 1 - Aktif veri seti ve yöntem bağlamı</p>
+            </div>
+            <div id="dtaActiveDatasetContextPanel" class="panel-soft">DTA bağlamını başlatmak için Veri Al sayfasından bir veri seti seç.</div>
+            <div id="dtaMethodContextPanel" class="panel-soft" style="margin-top:10px;">DTA işlem bağlamı burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dtaStep2Title">Adım 2 - Doğrulama ve hazır olma kontrolleri</p>
+            </div>
+            <div id="dtaValidationPanel" class="panel-soft">Doğrulama özeti, veri seti incelendikten sonra görünür.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dtaStep3Title">Adım 3 - DTA analizini çalıştır</p>
+            </div>
+            <div id="dtaTemplateContextPanel" class="panel-soft">İş akışı şablon bağlamı burada görünecek.</div>
+            <div class="row" style="margin-top:10px;">
+              <button id="runDtaAnalysisBtn" disabled>DTA Analizini Çalıştır</button>
+              <button id="inspectSelectedDatasetBtn3">Seçili Veri Setini İncele</button>
+            </div>
+            <p id="dtaAnalysisInfo" class="small">Henüz DTA analizi çalıştırılmadı.</p>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="dtaStep4Title">Adım 4 - Kayıtlı sonuç bağlamı</p>
+            </div>
+            <div id="dtaResultSummaryPanel" class="panel-soft">Henüz DTA sonuç bağlamı yok.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-tga">
+          <h2 class="view-title" id="tgaViewTitle">TGA Analizi</h2>
+          <p class="view-copy" id="tgaViewCopy">Birim/review bağlamı, doğrulama kontrolleri ve şablon görünürlüğü ile TGA akışını adım adım yürüt.</p>
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="tgaStep1Title">Adım 1 - Aktif veri seti ve birim bağlamı</p>
+            </div>
+            <div id="tgaActiveDatasetContextPanel" class="panel-soft">TGA bağlamını başlatmak için Veri Al sayfasından bir veri seti seç.</div>
+            <div id="tgaUnitContextPanel" class="panel-soft" style="margin-top:10px;">TGA birim ve import-review bağlamı burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="tgaStep2Title">Adım 2 - Doğrulama ve review uyarıları</p>
+            </div>
+            <div id="tgaValidationPanel" class="panel-soft">Doğrulama özeti, veri seti incelendikten sonra görünür.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="tgaStep3Title">Adım 3 - TGA analizini çalıştır</p>
+            </div>
+            <div id="tgaTemplateContextPanel" class="panel-soft">İş akışı şablon bağlamı burada görünecek.</div>
+            <div class="row" style="margin-top:10px;">
+              <button id="runTgaAnalysisBtn" disabled>TGA Analizini Çalıştır</button>
+              <button id="inspectSelectedDatasetBtn2">Seçili Veri Setini İncele</button>
+            </div>
+            <p id="tgaAnalysisInfo" class="small">Henüz TGA analizi çalıştırılmadı.</p>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="tgaStep4Title">Adım 4 - Kayıtlı sonuç bağlamı</p>
+            </div>
+            <div id="tgaResultSummaryPanel" class="panel-soft">Henüz TGA sonuç bağlamı yok.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-ftir">
+          <h2 class="view-title" id="ftirViewTitle">FTIR Analizi</h2>
+          <p class="view-copy" id="ftirViewCopy">Spektral bağlam, doğrulama görünürlüğü ve şablon sürekliliği ile FTIR akışını adım adım yürüt.</p>
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ftirStep1Title">Adım 1 - Aktif veri seti ve yöntem bağlamı</p>
+            </div>
+            <div id="ftirActiveDatasetContextPanel" class="panel-soft">FTIR bağlamını başlatmak için Veri Al sayfasından bir veri seti seç.</div>
+            <div id="ftirMethodContextPanel" class="panel-soft" style="margin-top:10px;">FTIR işlem bağlamı burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ftirStep2Title">Adım 2 - Doğrulama ve hazır olma kontrolleri</p>
+            </div>
+            <div id="ftirValidationPanel" class="panel-soft">Doğrulama özeti, veri seti incelendikten sonra görünür.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ftirStep3Title">Adım 3 - FTIR analizini çalıştır</p>
+            </div>
+            <div id="ftirTemplateContextPanel" class="panel-soft">İş akışı şablon bağlamı burada görünecek.</div>
+            <div class="row" style="margin-top:10px;">
+              <button id="runFtirAnalysisBtn" disabled>FTIR Analizini Çalıştır</button>
+              <button id="inspectSelectedDatasetBtnFtir">Seçili Veri Setini İncele</button>
+            </div>
+            <p id="ftirAnalysisInfo" class="small">Henüz FTIR analizi çalıştırılmadı.</p>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ftirStep4Title">Adım 4 - Kayıtlı sonuç bağlamı</p>
+            </div>
+            <div id="ftirResultSummaryPanel" class="panel-soft">Henüz FTIR sonuç bağlamı yok.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-raman">
+          <h2 class="view-title" id="ramanViewTitle">Raman Analizi</h2>
+          <p class="view-copy" id="ramanViewCopy">Spektral bağlam, doğrulama görünürlüğü ve şablon sürekliliği ile Raman akışını adım adım yürüt.</p>
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ramanStep1Title">Adım 1 - Aktif veri seti ve yöntem bağlamı</p>
+            </div>
+            <div id="ramanActiveDatasetContextPanel" class="panel-soft">Raman bağlamını başlatmak için Veri Al sayfasından bir veri seti seç.</div>
+            <div id="ramanMethodContextPanel" class="panel-soft" style="margin-top:10px;">Raman işlem bağlamı burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ramanStep2Title">Adım 2 - Doğrulama ve hazır olma kontrolleri</p>
+            </div>
+            <div id="ramanValidationPanel" class="panel-soft">Doğrulama özeti, veri seti incelendikten sonra görünür.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ramanStep3Title">Adım 3 - Raman analizini çalıştır</p>
+            </div>
+            <div id="ramanTemplateContextPanel" class="panel-soft">İş akışı şablon bağlamı burada görünecek.</div>
+            <div class="row" style="margin-top:10px;">
+              <button id="runRamanAnalysisBtn" disabled>Raman Analizini Çalıştır</button>
+              <button id="inspectSelectedDatasetBtnRaman">Seçili Veri Setini İncele</button>
+            </div>
+            <p id="ramanAnalysisInfo" class="small">Henüz Raman analizi çalıştırılmadı.</p>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="ramanStep4Title">Adım 4 - Kayıtlı sonuç bağlamı</p>
+            </div>
+            <div id="ramanResultSummaryPanel" class="panel-soft">Henüz Raman sonuç bağlamı yok.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-xrd">
+          <h2 class="view-title" id="xrdViewTitle">XRD Analizi</h2>
+          <p class="view-copy" id="xrdViewCopy">Difraksiyon bağlamı, doğrulama görünürlüğü ve şablon sürekliliği ile XRD akışını adım adım yürüt.</p>
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="xrdStep1Title">Adım 1 - Aktif veri seti ve yöntem bağlamı</p>
+            </div>
+            <div id="xrdActiveDatasetContextPanel" class="panel-soft">XRD bağlamını başlatmak için Veri Al sayfasından bir veri seti seç.</div>
+            <div id="xrdMethodContextPanel" class="panel-soft" style="margin-top:10px;">XRD işlem bağlamı burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="xrdStep2Title">Adım 2 - Doğrulama ve hazır olma kontrolleri</p>
+            </div>
+            <div id="xrdValidationPanel" class="panel-soft">Doğrulama özeti, veri seti incelendikten sonra görünür.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="xrdStep3Title">Adım 3 - XRD analizini çalıştır</p>
+            </div>
+            <div id="xrdTemplateContextPanel" class="panel-soft">İş akışı şablon bağlamı burada görünecek.</div>
+            <div class="row" style="margin-top:10px;">
+              <button id="runXrdAnalysisBtn" disabled>XRD Analizini Çalıştır</button>
+              <button id="inspectSelectedDatasetBtnXrd">Seçili Veri Setini İncele</button>
+            </div>
+            <p id="xrdAnalysisInfo" class="small">Henüz XRD analizi çalıştırılmadı.</p>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="xrdStep4Title">Adım 4 - Kayıtlı sonuç bağlamı</p>
+            </div>
+            <div id="xrdResultSummaryPanel" class="panel-soft">Henüz XRD sonuç bağlamı yok.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-export">
+          <h2 class="view-title" id="exportViewTitle">Rapor Merkezi</h2>
+          <p class="view-copy" id="exportViewCopy">Kayıtlı sonuçlardan export paketini hazırla ve CSV/DOCX çıktıları üret.</p>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="exportStep1Title">Adım 1 - Export bağlamını hazırla</p>
+            </div>
+            <div class="row">
+              <button id="refreshExportPrepBtn" disabled>Export Bağlamını Yenile</button>
+            </div>
+            <p id="exportPrepInfo" class="small">Henüz export bağlamı yüklenmedi.</p>
+            <div id="exportPrepPanel" class="muted">Export özet metadata burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="exportStep2Title">Adım 2 - Kayıtlı sonuçları seç</p>
+            </div>
+            <p id="exportSelectionHint" class="small">Export paketine eklenecek kayıtlı sonuçları seç.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Dahil Et</th>
+                    <th>Sonuç ID</th>
+                    <th>Tip</th>
+                    <th>Durum</th>
+                    <th>Doğrulama</th>
+                    <th>Kaydedilme (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody id="exportResultsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="exportStep3Title">Adım 3 - Çıktıları üret</p>
+            </div>
+            <div class="row">
+              <button id="exportCsvBtn" disabled>Sonuç CSV Üret</button>
+              <button id="exportDocxBtn" disabled>DOCX Rapor Üret</button>
+            </div>
+            <p class="small" id="exportStep3Hint">Çıktılar mevcut çalışma alanından üretilir ve seçilen dosya yoluna kaydedilir.</p>
+            <div id="exportActionPanel" class="muted"></div>
+          </div>
+        </section>
+
+        <section class="view" id="view-project">
+          <h2 class="view-title" id="projectViewTitle">Proje Alanı</h2>
+          <p class="view-copy" id="projectViewCopy">Arşiv güvenini yönet, kayıtlı sonuçları denetle ve proje durumunu güvenle kalıcılaştır.</p>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="projectStep1Title">Proje arşivi kontrolleri</p>
+            </div>
+            <div class="row">
+              <button id="saveProjectBtnProjectView" disabled>Projeyi Kaydet</button>
+              <button id="refreshWorkspaceContextBtnProjectView" disabled>Bağlamı Yenile</button>
+            </div>
+            <p id="projectViewInfo" class="small">Aktif çalışma alanı yok.</p>
+            <div class="kv-grid">
+              <div class="kv-item">
+                <div class="kv-label">Veri Seti</div>
+                <div class="kv-value" id="projectDatasetCountValue">0</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Kayıtlı Sonuç</div>
+                <div class="kv-value" id="projectResultCountValue">0</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Geçmiş Adımı</div>
+                <div class="kv-value" id="projectHistoryCountValue">0</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label">Görsel</div>
+                <div class="kv-value" id="projectFigureCountValue">0</div>
+              </div>
+            </div>
+            <p id="projectConfidenceMessage" class="small">Proje arşivi bağlamı için çalışma alanı aç veya oluştur.</p>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="projectStep2Title">Kayıtlı sonuç arşivi</p>
+            </div>
+            <p class="small" id="projectStep2Hint">Kayıtları denetle, doğrulama/provenance durumunu doğrula ve detay inceleme için bir sonuç seç.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Seçili</th>
+                    <th>İncele</th>
+                    <th>ID</th>
+                    <th>Tip</th>
+                    <th>Durum</th>
+                    <th>Veri Seti</th>
+                    <th>Doğrulama</th>
+                    <th>Kalibrasyon</th>
+                    <th>Referans</th>
+                    <th>Kaydedilme (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody id="resultsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="projectStep3Title">Seçili sonuç detayı</p>
+            </div>
+            <p id="resultDetailInfo" class="small">Sonuç detayı seçilmedi.</p>
+            <div id="resultDetailPanel" class="muted">İşleme, provenance ve doğrulama detayları için kayıtlı bir sonuç seç.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-library">
+          <h2 class="view-title" id="libraryViewTitle">Kütüphane</h2>
+          <p class="view-copy" id="libraryViewCopy">Literatür ve referans kütüphanesi durumunu denetle, kapsamı yenile ve sonuç karşılaştırması çalıştır.</p>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="libraryStep1Title">Adım 1 - Kütüphane durumunu ve kataloğu yenile</p>
+            </div>
+            <div class="row">
+              <button id="refreshLibraryStatusBtn">Durumu Yenile</button>
+              <button id="syncLibraryBtn">Kütüphane Sync</button>
+              <button id="refreshLibraryCoverageBtn">Provider Kapsamı</button>
+            </div>
+            <p id="libraryStatusInfo" class="small">Kütüphane durumu henüz alınmadı.</p>
+            <div id="libraryStatusPanel" class="panel-soft">Kütüphane metrikleri burada görünecek.</div>
+            <div id="libraryProvidersPanel" class="panel-soft" style="margin-top:10px;">Provider listesi burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="libraryStep2Title">Adım 2 - Aktif veri setinden arama payload üret</p>
+            </div>
+            <div class="row">
+              <label for="librarySearchTypeSelect" id="librarySearchTypeLabel">Arama Tipi</label>
+              <select id="librarySearchTypeSelect">
+                <option value="FTIR">FTIR</option>
+                <option value="RAMAN">RAMAN</option>
+                <option value="XRD">XRD</option>
+              </select>
+              <button id="runLibrarySearchBtn">Kütüphane Araması Çalıştır</button>
+              <button id="prefetchLibraryBtn">Prefetch</button>
+            </div>
+            <p id="librarySearchInfo" class="small">Arama henüz çalıştırılmadı.</p>
+            <div id="librarySearchPanel" class="panel-soft">Arama sonuç özeti burada görünecek.</div>
+          </div>
+
+          <div class="card">
+            <div class="analysis-step">
+              <p class="analysis-step-title" id="libraryStep3Title">Adım 3 - Seçili sonuca literatür karşılaştırması uygula</p>
+            </div>
+            <div class="row">
+              <label for="literatureProviderInput" id="literatureProviderLabel">Provider ID (opsiyonel)</label>
+              <input id="literatureProviderInput" value="openalex_like_provider" style="min-width:280px;" />
+              <button id="runLiteratureCompareBtn" disabled>Literatür Karşılaştır</button>
+            </div>
+            <p id="literatureCompareInfo" class="small">Önce proje alanından bir sonuç seçin.</p>
+            <div id="literatureComparePanel" class="panel-soft">Literatür karşılaştırma özeti burada görünecek.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-license">
+          <h2 class="view-title" id="licenseViewTitle">Lisans ve Marka</h2>
+          <p class="view-copy" id="licenseViewCopy">Masaüstü build bilgisi, yayın kapsamı ve demo notları.</p>
+          <div class="card">
+            <div class="kv-grid">
+              <div class="kv-item">
+                <div class="kv-label" id="licenseVersionLabel">Uygulama Sürümü</div>
+                <div class="kv-value" id="licenseVersionValue">bilinmiyor</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label" id="licenseProjectExtLabel">Proje Uzantısı</div>
+                <div class="kv-value" id="licenseProjectExtValue">bilinmiyor</div>
+              </div>
+              <div class="kv-item">
+                <div class="kv-label" id="licenseFocusLabel">Desktop Build Odağı</div>
+                <div class="kv-value" id="licenseFocusValue">Kararlı DSC/DTA/TGA/FTIR/RAMAN akışları, karşılaştırma alanı, proje arşivi ve CSV/DOCX çıktıları</div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <p class="section-title" id="licenseNotesTitle">Profesör Demo Notları</p>
+            <p class="section-subtitle" id="licenseNotesSubtitle">Bu masaüstü build kararlı öğretim/demo akışları için optimize edildi.</p>
+            <ul class="list-box" id="licenseNotesList">
+              <li>Kararlı odak: DSC/DTA/TGA/FTIR/RAMAN analizi, karşılaştırma alanı, proje arşivi kaydet/yükle, CSV/DOCX çıktıları.</li>
+              <li>Önizleme modülleri (kinetik, dekonvolüsyon) demo sözü kapsamı dışındadır.</li>
+              <li>Streamlit fallback/reference implementation olarak dokunulmadan korunur.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="view" id="view-diagnostics">
+          <h2 class="view-title" id="diagnosticsViewTitle">Tanılama</h2>
+          <p class="view-copy" id="diagnosticsViewCopy">Sorun giderme için teknik payload ve log alanı. Normal ürün akışının parçası değildir.</p>
+
+          <div class="card">
+            <div id="diagBootstrap"></div>
+            <div id="diagHealth"></div>
+            <div id="diagVersion"></div>
+          </div>
+
+          <div class="card">
+            <strong id="diagWorkspaceTitle">Çalışma Alanı Bağlam Payload</strong>
+            <pre id="diagWorkspaceContext"></pre>
+          </div>
+
+          <div class="card">
+            <strong id="diagDatasetTitle">Veri Seti Detay Payload</strong>
+            <pre id="diagDatasetDetail"></pre>
+          </div>
+
+          <div class="card">
+            <strong id="diagResultTitle">Sonuç Detay Payload</strong>
+            <pre id="diagResultDetail"></pre>
+          </div>
+
+          <div class="card">
+            <strong id="diagCompareTitle">Karşılaştırma Payload</strong>
+            <pre id="diagComparePayload"></pre>
+          </div>
+
+          <div class="card">
+            <strong id="diagBatchTitle">Batch Payload</strong>
+            <pre id="diagBatchPayload"></pre>
+          </div>
+
+          <div class="card">
+            <strong id="diagExportTitle">Export Payload</strong>
+            <pre id="diagExportPayload"></pre>
+          </div>
+
+          <div class="card">
+            <strong id="diagLogTitle">Log</strong>
+            <pre id="log"></pre>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="./renderer.js"></script>
+</body>
+</html>

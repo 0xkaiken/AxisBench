@@ -1,0 +1,71 @@
+{
+  "name": "axisbench-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "author": "0xkaiken",
+  "description": "AxisBench desktop app with bundled Python backend runtime",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test:startup-paths": "node ./scripts/test-backend-locator.js",
+    "test:startup-diagnostics": "node ./scripts/test-startup-diagnostics.js",
+    "test:desktop-smoke": "npm run test:startup-paths && npm run test:startup-diagnostics",
+    "build:backend": "python ../backend_bundle/build_backend.py --clean",
+    "build:win:dir": "npm run build:backend && electron-builder --win dir --x64",
+    "build:win:nsis": "npm run build:backend && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^36.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.materialscope.desktop",
+    "productName": "MaterialScope Desktop",
+    "directories": {
+      "output": "../../release/electron"
+    },
+    "files": [
+      "index.html",
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "backend_locator.js",
+      "startup_diagnostics.js",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend_bundle/dist/materialscope_backend",
+        "to": "backend",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "icon": "assets/materialscope.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "MaterialScope-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MaterialScope Desktop",
+      "installerIcon": "assets/materialscope.ico",
+      "uninstallerIcon": "assets/materialscope.ico",
+      "installerHeaderIcon": "assets/materialscope.ico"
+    }
+  }
+}
