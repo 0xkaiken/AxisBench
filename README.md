@@ -43,6 +43,8 @@ Open [http://127.0.0.1:8050](http://127.0.0.1:8050) in your browser.
 
 `python -m dash_app.server` runs a single process that serves the Dash UI and the FastAPI backend on the same port; `/` opens the dashboard directly. You do not need to launch a separate backend server.
 
+AxisBench is local-only. It has no landing page, no sign-in, and no account or settings pages: every request runs as the single local user. Theme and language are switched from the sidebar. The server only binds to loopback addresses (`127.0.0.1`, `localhost`, `::1`) and refuses a `--host` such as `0.0.0.0`.
+
 ## Development and tests
 
 Install the development dependencies:
@@ -65,13 +67,13 @@ python -m playwright install chromium
 python -m pytest tests/e2e -q
 ```
 
-## Data, self-hosting, and optional services
+## Data and optional services
 
 - **Project archives:** in local mode, workspaces live in memory and local autosave journals. Download a `.axisbench` archive from the Project page before shutting down or moving machines, and keep original instrument files separately.
 - **Reference libraries:** AxisBench works out of the box with its built-in sample/seed data and supports full local or self-hosted catalogs built from open providers (COD, Materials Project, JARVIS-DFT, Open Specy, ROD, RRUFF). See [docs/reference_library_ingest.md](docs/reference_library_ingest.md).
-- **Optional API token:** for non-loopback local deployments without OAuth, pass `--token "YOUR_PRIVATE_TOKEN"` to `python -m dash_app.server` to protect API routes (`/health` stays unauthenticated).
+- **Optional API token:** pass `--token "YOUR_PRIVATE_TOKEN"` to `python -m dash_app.server` to require a token on API routes (`/health` stays unauthenticated).
 - **Optional LLM report drafting:** reports are deterministic by default and require no LLM. To enable grounded Results and Discussion drafting, set `MATERIALSCOPE_LLM_ENABLED=1` and provide your own Anthropic key (`MATERIALSCOPE_LLM_API_KEY`). You can also set `MATERIALSCOPE_LLM_MONTHLY_BUDGET_USD` as an operator spend cap.
-- **Optional OpenAlex API key:** set `MATERIALSCOPE_OPENALEX_API_KEY` if you want higher OpenAlex rate limits for literature lookup.
+- **Optional OpenAlex API key:** set `MATERIALSCOPE_OPENALEX_API_KEY` before starting the server if you want higher OpenAlex rate limits for literature lookup. It is the only OpenAlex key AxisBench uses.
 - **Compatibility identifiers:** environment variables (`MATERIALSCOPE_*`, `THERMOANALYZER_*`), local storage filenames (`materialscope_users.db`, `~/.materialscope`), and legacy archive extensions remain unchanged for backward compatibility.
 
 ## Other interfaces
