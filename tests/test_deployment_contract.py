@@ -3,6 +3,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,3 +73,26 @@ def test_standalone_backend_refuses_production_env(monkeypatch):
     monkeypatch.setenv("MATERIALSCOPE_ENV", "production")
     with pytest.raises(SystemExit):
         backend_main.main()
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.20", "example.test"])
+def test_dashboard_refuses_non_loopback_bind(monkeypatch, host):
+    """No login means any visitor is the local user; never listen off-machine."""
+    from dash_app import server
+
+    monkeypatch.setattr("sys.argv", ["server", "--host", host])
+    monkeypatch.setattr(server.uvicorn, "run", lambda *a, **k: pytest.fail("server started"))
+    with pytest.raises(SystemExit, match="local-only"):
+        server.main()
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
+def test_dashboard_accepts_loopback_bind(monkeypatch, host):
+    from dash_app import server
+
+    started = {}
+    monkeypatch.setattr("sys.argv", ["server", "--host", host, "--port", "8799"])
+    monkeypatch.setattr(server, "create_combined_app", lambda **k: object())
+    monkeypatch.setattr(server.uvicorn, "run", lambda app, **k: started.update(k))
+    server.main()
+    assert started["host"] == host

@@ -6,6 +6,7 @@ Run with: python -m dash_app.server
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import os
 import secrets
 from pathlib import Path
@@ -16,6 +17,16 @@ from dotenv import load_dotenv
 from fastapi import Request, Response
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _is_loopback_host(host: str) -> bool:
+    label = (host or "").strip().strip("[]")
+    if label.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(label).is_loopback
+    except ValueError:
+        return False
 
 
 def parse_args() -> argparse.Namespace:
@@ -200,6 +211,12 @@ def create_combined_app(*, api_token: str | None = None):
 def main() -> None:
     load_dotenv(dotenv_path=REPO_ROOT / ".env", override=False)
     args = parse_args()
+    # There is no login: every visitor acts as the local user, so the
+    # dashboard must never listen beyond this machine.
+    if not _is_loopback_host(args.host):
+        raise SystemExit(
+            f"AxisBench is local-only; --host must be a loopback address (got {args.host!r})."
+        )
 
     from core.library_combined_bootstrap import (
         apply_combined_dash_server_library_env,
@@ -219,11 +236,6 @@ def main() -> None:
 
     app = create_combined_app(api_token=args.token or None)
     print(f"MaterialScope (Dash) starting on http://{args.host}:{args.port}", flush=True)
-    from backend.app import non_loopback_bind_warning
-
-    warning = non_loopback_bind_warning(host=args.host, api_token=args.token or None)
-    if warning:
-        print(warning, flush=True)
     # proxy_headers=False: do not trust X-Forwarded-* from arbitrary direct
     # clients.
     uvicorn.run(
