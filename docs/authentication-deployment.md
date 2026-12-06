@@ -61,10 +61,9 @@ a container host with a persistent volume, or a platform with durable disk attac
 
 | Path | Owner |
 | ---- | ----- |
-| `/` | Public landing page (bundled in `landing/` or overridden via `MATERIALSCOPE_LANDING_DIR`; see `docs/landing-integration-contract.md`) |
+| `/` | Redirects to the dashboard at `/app/` |
 | `/app/*` | Authenticated AxisBench Dash application |
 | `/auth/*` | Authentication endpoints |
-| `/landing/*` | Public static assets for the landing surface |
 | API routes (`/workspace/*`, `/project/*`, `/api/*`, `/settings`, ...) | Data plane; service token and/or verified principal |
 
 ## Authentication endpoints
@@ -221,7 +220,6 @@ With `MATERIALSCOPE_ENV=production` startup **fails** when:
 | `MATERIALSCOPE_JOURNAL_DIR` | optional | Journal override; probed for writability in production when set. |
 | `MATERIALSCOPE_COOKIE_SECURE` | forced on | Always `Secure` in production; explicit `0`/`false` is a startup error. |
 | `MATERIALSCOPE_API_TOKEN` | per deployment | Service credential for the data plane; not a user identity. |
-| `MATERIALSCOPE_LANDING_DIR` | optional | Landing bundle drop-in (see landing contract doc). |
 | `MATERIALSCOPE_ADMIN_EMAILS` | optional | Comma-separated addresses that may open the admin overview (`/app/admin`: users, activity metrics, AI spend, audit log). Only a provider-verified email matches; unset means no admins (`backend/admin.py`). |
 | `MATERIALSCOPE_ADMIN_TITLE` | optional | Label shown next to an admin's name on the settings page; defaults to `Admin`. |
 

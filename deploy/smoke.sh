@@ -25,7 +25,7 @@ check() {
 }
 
 check /health 200
-check / 200
+check / 307 /app/
 check /app/ 303 /auth/login
 check /auth/login 303 https://accounts.google.com/
 check /workspace/state 401
@@ -49,7 +49,7 @@ else
     echo "skip reference library not required here (SMOKE_REQUIRE_LIBRARY unset)"
 fi
 
-if curl -s -D - -o /dev/null --max-time 20 "$BASE/" | grep -qi '^strict-transport-security:'; then
+if curl -s -D - -o /dev/null --max-time 20 "$BASE/health" | grep -qi '^strict-transport-security:'; then
     echo "ok   HSTS header"
 else
     echo "FAIL HSTS header missing"

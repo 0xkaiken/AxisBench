@@ -1,6 +1,6 @@
 """PR-29 launch-foundation browser E2E (real Chromium + real server).
 
-Covers: public root, auth guard, mock login, deep-link return-to, settings
+Covers: root redirect, auth guard, mock login, deep-link return-to, settings
 persistence, a full import → analysis → export workflow, and cross-user
 workspace isolation. No Google network access — the mock provider exercises
 the entire real OAuth flow.
@@ -32,18 +32,13 @@ def dsc_csv(tmp_path) -> Path:
     return path
 
 
-def test_public_root_serves_landing(page, live_server, e2e_artifact):
-    resp = page.goto(f"{live_server}/", wait_until="domcontentloaded")
-    assert resp.status == 200
-    assert "AxisBench" in page.content()
-    app_links = page.locator("a[href='/app/']").count()
-    login_links = page.locator("a[href='/auth/login']").count()
-    assert app_links >= 1
-    assert login_links >= 1
-    e2e_artifact(
-        {"status": resp.status, "app_links": app_links, "login_links": login_links},
-        page=page,
-    )
+def test_root_opens_dashboard(page, live_server, e2e_artifact):
+    """There is no landing page: the server root lands on the dashboard."""
+    login(page, live_server)
+    page.goto(f"{live_server}/", wait_until="domcontentloaded")
+    page.wait_for_url(f"{live_server}/app/*", timeout=20000)
+    page.wait_for_selector(".sidebar-nav-link", timeout=20000)
+    e2e_artifact({"url": page.url}, page=page)
 
 
 def test_unauthenticated_app_request_redirects_to_login(context, live_server, e2e_artifact):

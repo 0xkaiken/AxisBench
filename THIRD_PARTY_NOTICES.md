@@ -20,7 +20,7 @@ These records are fetched on demand and remain governed by their own terms. `res
 
 ## Bundled fonts
 
-Both `dash_app/assets/fonts/` and `landing/fonts/` include open-licensed web fonts under the SIL Open Font License 1.1:
+`dash_app/assets/fonts/` includes open-licensed web fonts under the SIL Open Font License 1.1:
 
 - **Redaction** by MCKL (`REDACTION-OFL.txt`)
 - **Host Grotesk** (`HOST-GROTESK-OFL.txt`)

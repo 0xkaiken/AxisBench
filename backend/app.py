@@ -180,16 +180,7 @@ _PUBLIC_API_PATHS = (
     "/api/me",
     "/auth",
     "/app",
-    "/landing",
     "/open-data",
-    "/robots.txt",
-    "/sitemap.xml",
-    # Technique pages, dash_app.public_surface.TECHNIQUE_PAGES.
-    "/xrd-phase-identification",
-    "/ftir-spectrum-analysis",
-    "/raman-spectrum-analysis",
-    "/dsc-analysis",
-    "/tga-analysis",
 )
 
 
