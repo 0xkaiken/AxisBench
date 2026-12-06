@@ -2,6 +2,8 @@
 
 **[English](README.md) · [Türkçe](README.tr.md)**
 
+![AxisBench demo: importing a DSC file, running the analysis, and moving between pages in light and dark theme](docs/media/axisbench-demo.gif)
+
 AxisBench is an MIT-licensed Python workbench for materials characterization. It brings DSC, TGA, DTA, FTIR, Raman, and XRD measurements into one workspace for import, processing, library matching, comparison, and report export.
 
 ## What it does

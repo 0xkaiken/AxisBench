@@ -2,6 +2,8 @@
 
 **[English](README.md) · [Türkçe](README.tr.md)**
 
+![AxisBench tanıtımı: DSC dosyası içe aktarma, analiz çalıştırma ve açık/koyu temada sayfalar arasında gezinme](docs/media/axisbench-demo.gif)
+
 AxisBench, MIT lisanslı açık kaynaklı bir malzeme karakterizasyonu çalışma ortamıdır. DSC, TGA, DTA, FTIR, Raman ve XRD verilerini içe aktarma, işleme, referans kütüphanesi eşleştirme, karşılaştırma ve raporlama için tek bir çalışma alanında bir araya getirir.
 
 ## Neler yapar?
