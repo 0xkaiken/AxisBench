@@ -103,8 +103,6 @@ from backend.models import (
     SpectralLibrarySearchRequest,
     UserSettingsResponse,
     UserSettingsUpdateRequest,
-    OpenAlexKeyStatusResponse,
-    OpenAlexKeyUpdateRequest,
     ValidationSummary,
     VersionResponse,
     WorkspaceContextResponse,
@@ -135,10 +133,7 @@ from core.figure_render import FIGURE_THEMES, is_theme_variant_key, render_plotl
 from core.literature_provider import (
     LiteratureProvider,
     MultiLiteratureProviderAggregator,
-    OpenAlexLikeLiteratureProvider,
-    build_openalex_like_client,
     default_literature_provider_registry,
-    fetch_openalex_rate_limit,
     literature_fixture_fallback_enabled,
     openalex_literature_env_configured,
     resolve_literature_providers,
@@ -983,68 +978,6 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return UserSettingsResponse(**result)
 
-    @app.get("/settings/openalex-key", response_model=OpenAlexKeyStatusResponse)
-    def openalex_key_get(
-        x_ta_token: str | None = Header(default=None, alias="X-TA-Token"),
-    ) -> OpenAlexKeyStatusResponse:
-        """Whether the requesting user stored their own OpenAlex key (BYOK)."""
-        _require_token(api_token, x_ta_token)
-        from backend.user_secrets import OPENALEX_API_KEY, user_secret_status
-
-        return OpenAlexKeyStatusResponse(
-            **user_secret_status(OPENALEX_API_KEY, owner_id=_request_owner_id())
-        )
-
-    @app.put("/settings/openalex-key", response_model=OpenAlexKeyStatusResponse)
-    def openalex_key_put(
-        request: OpenAlexKeyUpdateRequest,
-        x_ta_token: str | None = Header(default=None, alias="X-TA-Token"),
-    ) -> OpenAlexKeyStatusResponse:
-        """Verify a user's OpenAlex key against the provider, then store it encrypted.
-
-        A key OpenAlex rejects is never stored (400). When OpenAlex cannot be
-        reached the key is not stored either (502), so a saved key is always
-        one that worked at save time.
-        """
-        _require_token(api_token, x_ta_token)
-        from backend.user_secrets import (
-            OPENALEX_API_KEY,
-            UserSecretError,
-            UserSecretsUnavailable,
-            clean_secret_value,
-            set_user_secret,
-        )
-
-        try:
-            api_key = clean_secret_value(request.api_key)
-        except UserSecretError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        usage = fetch_openalex_rate_limit(api_key)
-        if usage.get("status") == "invalid":
-            raise HTTPException(status_code=400, detail="OpenAlex rejected this API key.")
-        if usage.get("status") != "valid":
-            raise HTTPException(status_code=502, detail="OpenAlex could not be reached to verify the key.")
-        try:
-            status = set_user_secret(OPENALEX_API_KEY, api_key, owner_id=_request_owner_id())
-        except UserSecretsUnavailable as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        budget = (usage.get("rate_limit") or {}).get("daily_budget_usd")
-        return OpenAlexKeyStatusResponse(
-            **status,
-            daily_budget_usd=float(budget) if isinstance(budget, (int, float)) else None,
-        )
-
-    @app.delete("/settings/openalex-key", response_model=OpenAlexKeyStatusResponse)
-    def openalex_key_delete(
-        x_ta_token: str | None = Header(default=None, alias="X-TA-Token"),
-    ) -> OpenAlexKeyStatusResponse:
-        _require_token(api_token, x_ta_token)
-        from backend.user_secrets import OPENALEX_API_KEY, delete_user_secret, user_secret_status
-
-        owner = _request_owner_id()
-        delete_user_secret(OPENALEX_API_KEY, owner_id=owner)
-        return OpenAlexKeyStatusResponse(**user_secret_status(OPENALEX_API_KEY, owner_id=owner))
-
     @app.get("/version", response_model=VersionResponse)
     def version(x_ta_token: str | None = Header(default=None, alias="X-TA-Token")) -> VersionResponse:
         _require_token(api_token, x_ta_token)
@@ -1607,28 +1540,9 @@ def create_app(
             "RAMAN",
         }:
             provider_ids = ["openalex_like_provider"]
-        # BYOK: a user's own OpenAlex key replaces the deployment key for their
-        # searches. Only the stock registry entry is swapped, so an injected
-        # registry (tests, embedders) stays authoritative.
         registry = literature_provider_registry
-        user_openalex_key = None
-        if (
-            "openalex_like_provider" in provider_ids
-            and registry.get("openalex_like_provider") == OpenAlexLikeLiteratureProvider.from_env
-        ):
-            from backend.user_secrets import OPENALEX_API_KEY, get_user_secret
-
-            user_openalex_key = get_user_secret(OPENALEX_API_KEY, owner_id=_request_owner_id())
-        if user_openalex_key:
-            registry = {
-                **registry,
-                "openalex_like_provider": lambda: OpenAlexLikeLiteratureProvider(
-                    client=build_openalex_like_client(user_openalex_key)
-                ),
-            }
         use_fixture_fallback = (
             provider_ids == ["openalex_like_provider"]
-            and not user_openalex_key
             and not openalex_literature_env_configured()
             and literature_fixture_fallback_enabled()
         )
@@ -1659,7 +1573,7 @@ def create_app(
         )
         if "openalex_like_provider" in provider_scope and isinstance(package.get("literature_context"), dict):
             # Lets the UI word a spent budget for the key that actually ran out.
-            package["literature_context"]["api_key_source"] = "user" if user_openalex_key else "server"
+            package["literature_context"]["api_key_source"] = "server"
 
         detail_payload: dict[str, Any] | None = None
         if request.persist:

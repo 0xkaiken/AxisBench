@@ -887,15 +887,3 @@ class UserSettingsUpdateRequest(BaseModel):
     locale: str | None = None
 
 
-class OpenAlexKeyStatusResponse(BaseModel):
-    """A user's own OpenAlex key (BYOK). The key itself is never returned."""
-
-    available: bool
-    configured: bool
-    hint: str | None = None
-    updated_at: str | None = None
-    daily_budget_usd: float | None = None
-
-
-class OpenAlexKeyUpdateRequest(BaseModel):
-    api_key: str
