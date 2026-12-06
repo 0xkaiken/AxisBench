@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from backend.plan_routes import clamp_literature_filters
 from backend.plans import CATALOG, LOCAL, OPEN, PlanStore, literature_top_k
 from backend.principal import mint_principal_token, principal_for_identity, reset_request_auth, set_request_auth
-from dash_app.auth.config import AuthConfig
+from backend.app import create_app as create_backend_app
 from dash_app.server import create_combined_app
 
 SECRET = "plans-test-secret"
@@ -26,8 +26,7 @@ def _as(principal) -> dict[str, str]:
 
 @pytest.fixture()
 def client() -> TestClient:
-    config = AuthConfig(provider="mock", session_secret=SECRET, session_ttl_seconds=3600, cookie_secure=False)
-    return TestClient(create_combined_app(auth_config=config))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 def _import_dsc(client: TestClient, principal, pid: str, thermal_dataset) -> str:

@@ -24,8 +24,7 @@ from backend import feedback as fb
 from backend.feedback import FeedbackRateLimited, FeedbackStore, deliver, deliver_unsent
 from backend.mailer import GraphMailConfig, GraphMailer, MailAttachment, MailError
 from backend.principal import mint_principal_token, principal_for_identity
-from dash_app.auth.config import AuthConfig
-from dash_app.server import create_combined_app
+from backend.app import create_app as create_backend_app
 
 SECRET = "feedback-test-secret"
 ALICE = principal_for_identity("mock", "alice", email="alice@example.test", name="Alice")
@@ -71,8 +70,7 @@ def mailer(monkeypatch) -> FakeMailer:
 
 @pytest.fixture()
 def client() -> TestClient:
-    config = AuthConfig(provider="mock", session_secret=SECRET, session_ttl_seconds=3600, cookie_secure=False)
-    return TestClient(create_combined_app(auth_config=config))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 def _body(**overrides) -> dict:
@@ -114,10 +112,6 @@ def test_oversized_image_is_refused(client, mailer, monkeypatch):
                     json=_body(images=[{"filename": "big.png", "content": _data_url(_png(noise=True))}]))
     assert r.status_code == 400
     assert r.json()["detail"]["code"] == "image_too_large"
-
-
-def test_feedback_needs_a_user_when_auth_is_on(client, mailer):
-    assert client.post("/feedback", json=_body()).status_code in (401, 403)
 
 
 # ----------------------------------------------------------------------

@@ -18,8 +18,7 @@ from fastapi.testclient import TestClient
 from backend.admin import AdminStore, is_admin
 from backend.principal import Principal, mint_principal_token, principal_for_identity
 from backend.users import UserStore
-from dash_app.auth.config import AuthConfig
-from dash_app.server import create_combined_app
+from backend.app import create_app as create_backend_app
 
 SECRET = "admin-test-secret"
 BOSS = principal_for_identity("google", "boss", email="Boss@Example.test", name="Boss", email_verified=True)
@@ -37,8 +36,7 @@ def client(monkeypatch) -> TestClient:
     monkeypatch.setenv("MATERIALSCOPE_ADMIN_TITLE", "Admin")
     for p in (BOSS, ALICE):
         UserStore().upsert_from_principal(p)
-    config = AuthConfig(provider="mock", session_secret=SECRET, session_ttl_seconds=3600, cookie_secure=False)
-    return TestClient(create_combined_app(auth_config=config))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 def test_empty_or_unset_list_makes_nobody_admin(monkeypatch):
@@ -64,8 +62,7 @@ def test_local_namespace_is_never_admin(monkeypatch):
 
 def test_service_token_is_not_an_admin(monkeypatch):
     monkeypatch.setenv("MATERIALSCOPE_ADMIN_EMAILS", "boss@example.test")
-    config = AuthConfig(provider="mock", session_secret=SECRET, session_ttl_seconds=3600, cookie_secure=False)
-    svc = TestClient(create_combined_app(api_token="svc-token", auth_config=config))
+    svc = TestClient(create_backend_app(api_token="svc-token", session_secret=SECRET))
     assert svc.get("/admin/overview", headers={"X-TA-Token": "svc-token"}).status_code == 404
 
 

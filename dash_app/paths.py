@@ -1,8 +1,7 @@
 """URL helpers for the mounted MaterialScope application surface (PR-25).
 
-The Dash app is mounted under ``requests_pathname_prefix="/app/"`` so the
-server root ``/`` stays reserved for the public/landing surface and ``/auth/*``
-for authentication. Components that emit URLs (nav links) must go through
+The Dash app is mounted under ``requests_pathname_prefix="/app/"``; the
+server root ``/`` redirects there. Components that emit URLs (nav links) must go through
 ``app_href``; callbacks that inspect ``dcc.Location.pathname`` must normalize
 through ``page_pathname`` — both are prefix-aware so they keep working if the
 mount prefix ever changes.

@@ -225,17 +225,17 @@ TRANSLATIONS = {
     },
     "literature.reason.quota_exhausted.server": {
         "tr": "Paylaşımlı OpenAlex günlük bütçesi bugün için doldu; 00:00 UTC'de yenilenir. "
-        "Beklemeden devam etmek için Ayarlar'dan kendi ücretsiz OpenAlex anahtarını ekleyebilirsin.",
+        "Beklemeden devam etmek için MATERIALSCOPE_OPENALEX_API_KEY ile kendi ücretsiz OpenAlex anahtarını ayarlayabilirsin.",
         "en": "The shared OpenAlex daily budget is used up for today; it resets at 00:00 UTC. "
-        "To keep searching now, add your own free OpenAlex key in Settings.",
+        "To keep searching now, set your own free OpenAlex key in MATERIALSCOPE_OPENALEX_API_KEY.",
     },
     "literature.reason.quota_exhausted.user": {
         "tr": "OpenAlex anahtarının günlük bütçesi bugün için doldu; 00:00 UTC'de yenilenir.",
         "en": "Your OpenAlex key's daily budget is used up for today; it resets at 00:00 UTC.",
     },
     "literature.reason.invalid_api_key.user": {
-        "tr": "OpenAlex anahtarın reddedildi. Ayarlar'dan güncelle ya da kaldır.",
-        "en": "OpenAlex rejected your key. Update or remove it in Settings.",
+        "tr": "OpenAlex anahtarın reddedildi; güncelle ya da kaldır.",
+        "en": "OpenAlex rejected your key; update or remove it.",
     },
     "literature.reason.invalid_api_key.server": {
         "tr": "Sunucunun OpenAlex anahtarı reddedildi; yöneticiye haber ver.",
@@ -4199,16 +4199,16 @@ TRANSLATIONS = {
         "en": "Choose an AxisBench project archive first (.axisbench).",
     },
     "project.dash.clear_workspace_warning": {
-        "tr": "Yeni, boş bir proje açılacak. Mevcut projeniz silinmez ve Projelerim listesinde kalır.",
-        "en": "A new, empty project will open. Your current project is not deleted and stays under Your projects.",
+        "tr": "Yeni, boş bir proje mevcut projenin yerini alacak. Saklamak istiyorsanız önce mevcut projenin arşivini indirin.",
+        "en": "A new, empty project will replace the current one. Download the current project archive first if you want to keep it.",
     },
     "project.dash.clear_workspace_confirm": {
         "tr": "Yeni bir proje başlatmayı onaylayın.",
         "en": "Confirm to start a new project.",
     },
     "project.dash.load_replace_warning": {
-        "tr": "Arşiv yeni bir proje olarak açılacak. Mevcut projeniz Projelerim listesinde kalır. Devam etmek için onaylayın.",
-        "en": "The archive opens as a new project. Your current project stays under Your projects. Confirm to continue.",
+        "tr": "Arşiv mevcut projenin yerini alacak. Saklamak istiyorsanız önce mevcut projenin arşivini indirin, sonra onaylayın.",
+        "en": "The archive will replace the current project. Download the current project archive first if you want to keep it, then confirm.",
     },
     "project.dash.load_confirm_simple": {
         "tr": "Seçilen AxisBench arşivini yüklemeyi onaylayın.",

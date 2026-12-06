@@ -21,21 +21,9 @@ from backend.principal import (
 )
 from backend.store import ProjectStore
 from backend.users import UserStore
-from dash_app.auth.config import AuthConfig
-from dash_app.server import create_combined_app
+from backend.app import create_app as create_backend_app
 
 SECRET = "tenancy-test-secret"
-
-
-def _config(**overrides) -> AuthConfig:
-    base = {
-        "provider": "mock",
-        "session_secret": SECRET,
-        "session_ttl_seconds": 3600,
-        "cookie_secure": False,
-    }
-    base.update(overrides)
-    return AuthConfig(**base)
 
 
 ALICE = principal_for_identity("mock", "alice", email="alice@example.test", name="Alice")
@@ -48,7 +36,7 @@ def _as(principal) -> dict[str, str]:
 
 @pytest.fixture()
 def client() -> TestClient:
-    return TestClient(create_combined_app(auth_config=_config()))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 @pytest.fixture()
@@ -266,7 +254,7 @@ def test_service_token_maps_to_local_namespace_not_user_resources():
     verified principal then determines ownership. A service-token-only
     request maps to the local namespace.
     """
-    app = create_combined_app(api_token="svc", auth_config=_config())
+    app = create_backend_app(api_token="svc", session_secret=SECRET)
     client = TestClient(app)
     alice_headers = {"X-TA-Token": "svc", **_as(ALICE)}
     pid = client.post("/workspace/new", headers=alice_headers).json()["project_id"]
@@ -282,7 +270,7 @@ def test_service_token_maps_to_local_namespace_not_user_resources():
 
 def test_authenticated_user_cannot_reach_local_namespace():
     """Reverse direction: a verified principal cannot read u_local projects."""
-    app = create_combined_app(api_token="svc", auth_config=_config())
+    app = create_backend_app(api_token="svc", session_secret=SECRET)
     client = TestClient(app)
     local_pid = client.post(
         "/workspace/new", headers={"X-TA-Token": "svc"}
@@ -376,22 +364,6 @@ def test_user_store_upsert_and_get(tmp_path):
     assert row2["email"] == "new@example.test"
     assert store.get(ALICE.user_id)["name"] == "Alice R."
     assert store.get(BOB.user_id) is None
-
-
-def test_login_persists_durable_user(tmp_path, monkeypatch):
-    """The auth callback upserts the user; user_id owns their resources."""
-    import sqlite3
-
-    monkeypatch.setenv("MATERIALSCOPE_HOME", str(tmp_path))
-    client = TestClient(create_combined_app(auth_config=_config()))
-    r = client.get("/auth/login", follow_redirects=False)
-    import urllib.parse
-
-    loc = urllib.parse.urlsplit(r.headers["location"])
-    client.get(f"{loc.path}?{loc.query}", follow_redirects=False)
-    with sqlite3.connect(str(tmp_path / "materialscope_users.db")) as conn:
-        rows = conn.execute("SELECT provider, subject FROM users").fetchall()
-    assert ("mock", "user") in rows
 
 
 # --- preset DB migration --------------------------------------------------------
@@ -514,114 +486,3 @@ def test_failed_project_load_leaves_no_orphaned_workspace(client: TestClient, mo
     assert loaded.status_code == 400
     # No orphaned workspace: the only project Alice can see is the original.
     assert client.get(f"/workspace/{pid}", headers=_as(ALICE)).status_code == 200
-
-
-# --- production persistence contract --------------------------------------
-
-
-def _prod_config(**overrides) -> AuthConfig:
-    base = {
-        "provider": "google",
-        "production": True,
-        "session_secret": "s" * 32,
-        "base_url": "https://scope.example.com",
-        "deployment_topology": "single-replica",
-        "cookie_secure": True,
-        "google_client_id": "id",
-        "google_client_secret": "sec",
-    }
-    base.update(overrides)
-    return AuthConfig(**base)
-
-
-def test_production_stateful_requires_explicit_storage_root(monkeypatch):
-    """No MATERIALSCOPE_HOME fallback guessing in authenticated production."""
-    from backend.persistence import require_durable_storage_root
-
-    monkeypatch.delenv("MATERIALSCOPE_HOME", raising=False)
-    monkeypatch.delenv("THERMOANALYZER_HOME", raising=False)
-    with pytest.raises(RuntimeError, match="MATERIALSCOPE_HOME"):
-        create_combined_app(auth_config=_prod_config())
-    with pytest.raises(RuntimeError, match="MATERIALSCOPE_HOME"):
-        require_durable_storage_root()
-
-
-def test_production_stateful_rejects_unwritable_root(monkeypatch, tmp_path):
-    """A root that is a file (or otherwise unwritable) fails the probe."""
-    from backend.persistence import require_durable_storage_root
-
-    blocker = tmp_path / "blocker"
-    blocker.write_text("not a directory", encoding="utf-8")
-    monkeypatch.setenv("MATERIALSCOPE_HOME", str(blocker))
-    with pytest.raises(RuntimeError, match="not writable"):
-        require_durable_storage_root()
-    with pytest.raises(RuntimeError, match="not writable"):
-        create_combined_app(auth_config=_prod_config())
-
-
-def test_production_stateful_accepts_writable_root(monkeypatch, tmp_path):
-    from backend.persistence import require_durable_storage_root
-
-    root = tmp_path / "durable-root"
-    monkeypatch.setenv("MATERIALSCOPE_HOME", str(root))
-    resolved = require_durable_storage_root()
-    assert resolved == root
-    assert root.is_dir()
-    # The probe is non-destructive; only the held instance lock remains.
-    assert [p.name for p in root.iterdir()] == [".ms-instance.lock"]
-
-
-def test_legacy_home_env_counts_as_configured(monkeypatch, tmp_path):
-    from backend.persistence import configured_storage_root
-
-    monkeypatch.delenv("MATERIALSCOPE_HOME", raising=False)
-    monkeypatch.setenv("THERMOANALYZER_HOME", str(tmp_path))
-    assert configured_storage_root() == tmp_path
-
-
-def test_production_stateful_rejects_vercel_runtime(monkeypatch, tmp_path):
-    """Vercel's container runtime has no durable local disk — hard fail."""
-    from backend.persistence import require_durable_storage_root
-
-    monkeypatch.setenv("MATERIALSCOPE_HOME", str(tmp_path))
-    monkeypatch.setenv("VERCEL", "1")
-    with pytest.raises(RuntimeError, match="Vercel"):
-        require_durable_storage_root()
-
-
-def test_production_stateful_rejects_relative_and_fs_root(monkeypatch, tmp_path):
-    from backend.persistence import require_durable_storage_root
-
-    monkeypatch.setenv("MATERIALSCOPE_HOME", "relative/dir")
-    with pytest.raises(RuntimeError, match="absolute"):
-        require_durable_storage_root()
-    monkeypatch.setenv("MATERIALSCOPE_HOME", tmp_path.anchor)
-    with pytest.raises(RuntimeError, match="filesystem root"):
-        require_durable_storage_root()
-
-
-def test_production_stateful_second_replica_fails_on_instance_lock(
-    monkeypatch, tmp_path
-):
-    """A second replica on the same durable root fails fast instead of
-    silently splitting sessions and racing the stores."""
-    from backend.persistence import require_durable_storage_root
-
-    root = tmp_path / "durable-root"
-    monkeypatch.setenv("MATERIALSCOPE_HOME", str(root))
-    require_durable_storage_root()
-    assert (root / ".ms-instance.lock").exists()
-    with pytest.raises(RuntimeError, match="instance lock|single|replica"):
-        require_durable_storage_root()
-
-
-def test_production_stateful_probes_journal_dir_when_set(monkeypatch, tmp_path):
-    """A journal dir pointing at non-writable storage fails the contract."""
-    from backend.persistence import require_durable_storage_root
-
-    monkeypatch.setenv("MATERIALSCOPE_HOME", str(tmp_path / "root"))
-    blocker = tmp_path / "journal-file"
-    blocker.write_text("not a directory", encoding="utf-8")
-    monkeypatch.setenv("MATERIALSCOPE_JOURNAL_DIR", str(blocker))
-    with pytest.raises(RuntimeError, match="MATERIALSCOPE_JOURNAL_DIR"):
-        require_durable_storage_root()

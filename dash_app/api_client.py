@@ -696,32 +696,6 @@ def update_user_settings(
         return r.json()
 
 
-def openalex_key_status() -> dict[str, Any]:
-    """Whether the current user stored their own OpenAlex key (never the key)."""
-    with _client() as c:
-        r = c.get("/settings/openalex-key")
-        _raise_with_detail(r)
-        return r.json()
-
-
-def save_openalex_key(api_key: str) -> dict[str, Any]:
-    """Verify with OpenAlex and store the current user's key, encrypted."""
-    with _client() as c:
-        r = c.put("/settings/openalex-key", json={"api_key": api_key})
-        _raise_with_detail(r)
-        return r.json()
-
-
-def delete_openalex_key() -> dict[str, Any]:
-    with _client() as c:
-        r = c.delete("/settings/openalex-key")
-        _raise_with_detail(r)
-        return r.json()
-
-
-# --- Account entitlements and shared lab workspace --------------------------
-
-
 def account_plan() -> dict[str, Any]:
     """Open entitlements and optional shared lab for the current user."""
     with _client() as c:

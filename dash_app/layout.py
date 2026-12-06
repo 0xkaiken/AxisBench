@@ -37,7 +37,6 @@ NAV_ANALYSIS_DEF: list[tuple[str, str, str]] = [
 ]
 
 NAV_MANAGEMENT_DEF: list[tuple[str, str, str]] = [
-    ("nav.settings", "settings", "/settings"),
     ("nav.about", "about", "/about"),
 ]
 
@@ -182,8 +181,7 @@ def build_sidebar_inner(locale: str, theme: str) -> html.Div:
             html.Div(
                 [
                     html.Hr(className="sidebar-hr"),
-                    html.Div(id="sidebar-dataset-badge", className="px-3 pb-2"),
-                    html.Div(id="sidebar-account", className="px-3 pb-3"),
+                    html.Div(id="sidebar-dataset-badge", className="px-3 pb-3"),
                 ],
                 className="mt-auto",
             ),
@@ -382,51 +380,6 @@ def hydrate_user_settings(_pathname, hydrated, current_theme, current_locale):
         theme if theme in ("light", "dark") and theme != current_theme else dash.no_update,
         locale if locale != normalize_locale(current_locale) else dash.no_update,
         True,
-    )
-
-
-@callback(
-    Output("sidebar-account", "children"),
-    Input("ui-locale", "data"),
-    Input("sidebar-inner", "children"),
-)
-def render_sidebar_account(locale, _sidebar):
-    """Lightweight authenticated-account presentation in the shell (PR-28).
-
-    Also runs after every ``render_sidebar``: that callback rebuilds the whole
-    sidebar, including an empty ``#sidebar-account``, and would otherwise wipe
-    this section whenever it finishes second."""
-    loc = normalize_locale(locale)
-    from dash_app.api_client import current_user
-
-    try:
-        account = current_user()
-    except Exception:
-        account = {"authenticated": False, "user": None}
-    user = (account or {}).get("user") or {}
-    name = user.get("name") or t(loc, "sidebar.account_local")
-    return html.Div(
-        [
-            html.Div(t(loc, "sidebar.account_label"), className="sidebar-section-label"),
-            dbc.NavLink(
-                [nav_glyph("account"), name],
-                href=app_href("/settings"),
-                className="sidebar-nav-link sidebar-account-link",
-            ),
-            *(
-                [
-                    dbc.NavLink(
-                        [nav_glyph("admin"), t(loc, "nav.admin")],
-                        href=app_href("/admin"),
-                        active="exact",
-                        id="sidebar-admin-link",
-                        className="sidebar-nav-link",
-                    )
-                ]
-                if (account or {}).get("is_admin")
-                else []
-            ),
-        ]
     )
 
 

@@ -312,7 +312,7 @@ layout = html.Div(
                                 [
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="mapping-sheet-label", children="Worksheet", className="mt-3"),
+                                            dbc.Label(id="mapping-sheet-label", children="Worksheet", className="mt-3", html_for="mapping-sheet-select"),
                                             dbc.Select(id="mapping-sheet-select"),
                                         ],
                                         md=4,
@@ -326,21 +326,21 @@ layout = html.Div(
                                 [
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="mapping-axis-label", children="Axis Column", className="mt-3"),
+                                            dbc.Label(id="mapping-axis-label", children="Axis Column", className="mt-3", html_for="mapping-temp-select"),
                                             dbc.Select(id="mapping-temp-select"),
                                         ],
                                         md=4,
                                     ),
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="mapping-signal-label", children="Signal Column", className="mt-3"),
+                                            dbc.Label(id="mapping-signal-label", children="Signal Column", className="mt-3", html_for="mapping-signal-select"),
                                             dbc.Select(id="mapping-signal-select"),
                                         ],
                                         md=4,
                                     ),
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="home-mapping-time-label", children="", className="mt-3"),
+                                            dbc.Label(id="home-mapping-time-label", children="", className="mt-3", html_for="mapping-time-select"),
                                             dbc.Select(id="mapping-time-select"),
                                         ],
                                         md=4,
@@ -353,14 +353,14 @@ layout = html.Div(
                                 [
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="home-mapping-sample-name-label", children="", className="mt-3"),
+                                            dbc.Label(id="home-mapping-sample-name-label", children="", className="mt-3", html_for="mapping-sample-name"),
                                             dbc.Input(id="mapping-sample-name", type="text"),
                                         ],
                                         md=4,
                                     ),
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="home-mapping-sample-mass-label", children="", className="mt-3"),
+                                            dbc.Label(id="home-mapping-sample-mass-label", children="", className="mt-3", html_for="mapping-sample-mass"),
                                             dbc.Input(id="mapping-sample-mass", type="number", value=0),
                                         ],
                                         md=4,
@@ -570,7 +570,7 @@ layout = html.Div(
                                         [
                                             dbc.Col(
                                                 [
-                                                    dbc.Label(id="home-active-dataset-label", children=""),
+                                                    dbc.Label(id="home-active-dataset-label", children="", html_for="active-dataset-select"),
                                                     dbc.Select(
                                                         id="active-dataset-select",
                                                         className="ta-dataset-select",

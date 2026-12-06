@@ -120,7 +120,11 @@ def _build_export_workbench(loc: str) -> dbc.Card:
                                             ],
                                             value="xlsx",
                                         ),
-                                        dbc.Label(translate_ui(loc, "dash.export.label_select_datasets"), className="mt-3"),
+                                        dbc.Label(
+                                            translate_ui(loc, "dash.export.label_select_datasets"),
+                                            className="mt-3",
+                                            html_for="data-export-datasets",
+                                        ),
                                         html.Div(
                                             id="data-export-datasets-shell",
                                             children=dcc.Dropdown(
@@ -290,19 +294,19 @@ def _build_branding_card(loc: str) -> dbc.Card:
         dbc.CardBody(
             [
                 html.H5(translate_ui(loc, "dash.export.branding_title"), className="mb-3"),
-                dbc.Label(translate_ui(loc, "dash.export.branding_report_title")),
+                dbc.Label(translate_ui(loc, "dash.export.branding_report_title"), html_for="branding-report-title"),
                 dbc.Input(
                     id="branding-report-title",
                     type="text",
                     placeholder=translate_ui(loc, "dash.export.branding_report_title_placeholder"),
                 ),
-                dbc.Label(translate_ui(loc, "dash.export.branding_company"), className="mt-3"),
+                dbc.Label(translate_ui(loc, "dash.export.branding_company"), className="mt-3", html_for="branding-company-name"),
                 dbc.Input(id="branding-company-name", type="text"),
-                dbc.Label(translate_ui(loc, "dash.export.branding_lab"), className="mt-3"),
+                dbc.Label(translate_ui(loc, "dash.export.branding_lab"), className="mt-3", html_for="branding-lab-name"),
                 dbc.Input(id="branding-lab-name", type="text"),
-                dbc.Label(translate_ui(loc, "dash.export.branding_analyst"), className="mt-3"),
+                dbc.Label(translate_ui(loc, "dash.export.branding_analyst"), className="mt-3", html_for="branding-analyst-name"),
                 dbc.Input(id="branding-analyst-name", type="text"),
-                dbc.Label(translate_ui(loc, "dash.export.branding_notes"), className="mt-3"),
+                dbc.Label(translate_ui(loc, "dash.export.branding_notes"), className="mt-3", html_for="branding-report-notes"),
                 dbc.Textarea(id="branding-report-notes", style={"height": "140px"}),
                 dbc.Label(translate_ui(loc, "dash.export.branding_logo"), className="mt-3"),
                 dcc.Upload(
@@ -649,7 +653,7 @@ def load_report_center(project_id, _refresh, _global_refresh, locale_data, _work
                     ],
                     className="g-3 mb-2",
                 ),
-                dbc.Label(translate_ui(loc, "dash.export.batch_filter_label"), className="d-block"),
+                dbc.Label(translate_ui(loc, "dash.export.batch_filter_label"), className="d-block", html_for="export-batch-filter"),
                 dbc.Select(
                     id="export-batch-filter",
                     options=[

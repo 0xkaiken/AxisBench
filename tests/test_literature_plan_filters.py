@@ -20,8 +20,7 @@ from core.literature_provider import (
     openalex_filter_param,
     search_year_range,
 )
-from dash_app.auth.config import AuthConfig
-from dash_app.server import create_combined_app
+from backend.app import create_app as create_backend_app
 from synthetic_samples import sample_for
 
 SECRET = "literature-plan-secret"
@@ -36,8 +35,7 @@ def client(monkeypatch) -> TestClient:
     for name in ("MATERIALSCOPE_OPENALEX_EMAIL", "MATERIALSCOPE_OPENALEX_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("MATERIALSCOPE_LITERATURE_FIXTURE_FALLBACK", "true")
-    config = AuthConfig(provider="mock", session_secret=SECRET, session_ttl_seconds=3600, cookie_secure=False)
-    return TestClient(create_combined_app(auth_config=config))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 def _raman_result(client: TestClient, subject: str):

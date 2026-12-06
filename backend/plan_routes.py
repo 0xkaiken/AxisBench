@@ -134,10 +134,10 @@ def report_branding(branding: dict[str, Any], *, date_format: str | None = None)
     merged = dict(lab_report_branding(branding or {}))
     merged["product_mark"] = False
     merged["date_format"] = date_format
-    state = request_plan_state()
-    if state is not None:
+    principal = get_request_principal()
+    if principal is not None and principal.user_id:
         try:
-            merged["timezone"] = ProfileStore().timezone(get_request_principal().user_id)
+            merged["timezone"] = ProfileStore().timezone(principal.user_id)
         except Exception:
             merged["timezone"] = None
     return merged
@@ -228,8 +228,8 @@ def register_plan_routes(
     ) -> dict[str, Any]:
         """Browser-reported IANA zone used for local dates in exported reports."""
         require_token(x_ta_token)
-        principal = _signed_in()
-        if principal is None:
+        principal = get_request_principal()
+        if principal is None or not principal.user_id:
             return {"timezone": None}
         try:
             ProfileStore().set_timezone(principal.user_id, request.timezone)

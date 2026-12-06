@@ -2,54 +2,15 @@
 
 from __future__ import annotations
 
-import urllib.parse
 from pathlib import Path
 
 
-SURVEY_ANSWERS = (("role", "PhD student"), ("sector", "University / academia"), ("material", "Polymers / plastics"))
+def login(page, base_url: str, *, user: str = "user", return_to: str = "/app/") -> None:
+    """Open the dashboard at ``return_to``; AxisBench is local-only, no sign-in.
 
-
-def answer_survey_modal(page, answers=SURVEY_ANSWERS) -> None:
-    """Pick one option per survey dropdown, submit, and close the welcome tour."""
-    for field, label in answers:
-        page.click(f"#onboarding-{field}")
-        page.click(f"[role='option']:has-text('{label}')")
-    page.click("#onboarding-submit")
-    page.wait_for_function(
-        "document.getElementById('onboarding-status')?.textContent === 'done'", timeout=10000
-    )
-    # Answering turns the modal into the three-step welcome; leave it.
-    page.click(".onboarding-modal.show #onboarding-welcome-later", timeout=10000)
-    page.wait_for_selector(".onboarding-modal.show", state="detached", timeout=10000)
-
-
-def login(
-    page, base_url: str, *, user: str = "user", return_to: str = "/app/", answer_survey: bool = True
-) -> None:
-    """Drive the real OAuth flow end-to-end via the mock provider.
-
-    ``/auth/login`` → provider authorize URL (mock → straight back to
-    ``/auth/callback``) → session cookie set → redirect to ``return_to``.
-
-    First sign-in opens the blocking profile survey; unless
-    ``answer_survey`` is False it is answered through the modal so other
-    tests see the app. Pages that are not Dash app pages are left alone.
+    ``user`` is kept so call sites stay readable; every visitor is the local user.
     """
-    target = (
-        f"{base_url}/auth/login?return_to={urllib.parse.quote(return_to, safe='')}"
-        f"&login_hint={urllib.parse.quote(user)}"
-    )
-    page.goto(target, wait_until="commit")
-    page.wait_for_url(
-        f"{base_url}{return_to}*", timeout=20000, wait_until="commit"
-    )
-    if answer_survey and return_to.startswith("/app"):
-        page.wait_for_function(
-            "['required', 'done'].includes(document.getElementById('onboarding-status')?.textContent)",
-            timeout=20000,
-        )
-        if page.text_content("#onboarding-status") == "required":
-            answer_survey_modal(page)
+    page.goto(f"{base_url}{return_to}", wait_until="commit")
 
 
 def import_via_wizard(page, file_path: Path, *, modality: str = "DSC") -> None:

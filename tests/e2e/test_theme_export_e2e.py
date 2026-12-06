@@ -46,10 +46,10 @@ def _corner_rgb(png: bytes) -> tuple[int, int, int]:
 
 
 def _set_dark(page, live_server) -> None:
-    page.goto(f"{live_server}/app/settings", wait_until="domcontentloaded")
-    page.wait_for_selector("#settings-theme-select", timeout=20000)
-    page.click("#settings-theme-select")
-    page.click("[role='option']:has-text('Dark')")
+    page.goto(f"{live_server}/app/", wait_until="domcontentloaded")
+    page.wait_for_selector("#theme-toggle", timeout=20000)
+    page.wait_for_function("sessionStorage.getItem('ui-settings-hydrated') === 'true'", timeout=20000)
+    page.click("#theme-toggle")
     page.wait_for_function("document.documentElement.getAttribute('data-theme') === 'dark'", timeout=10000)
 
 

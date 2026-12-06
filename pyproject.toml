@@ -1,12 +1,11 @@
 # AxisBench packaging contract.
 #
 # Runtime dependencies intentionally live in requirements.txt, which this
-# file consumes dynamically (tool.setuptools.dynamic.dependencies). Docker
-# installs that same file directly, so there is exactly one runtime
-# dependency source. Development/test tooling is isolated in the `dev`
+# file consumes dynamically (tool.setuptools.dynamic.dependencies), so there
+# is exactly one runtime dependency source. Development/test tooling is isolated in the `dev`
 # extra and must never be added to requirements.txt.
 #
-# AxisBench runs from a repository checkout (see docker/start.sh);
+# AxisBench runs from a repository checkout (`python -m dash_app.server`);
 # the packages below are declared so editable installs provide real,
 # importable modules, not just dependency metadata.
 

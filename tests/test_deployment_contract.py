@@ -3,52 +3,14 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _repo_text(path: str) -> str:
     return (REPO_ROOT / path).read_text(encoding="utf-8")
-
-
-def test_dockerfile_keeps_dash_runtime_contract():
-    dockerfile = _repo_text("Dockerfile")
-
-    assert "FROM python:3.12-slim" in dockerfile
-    assert "chromium" in dockerfile
-    assert "curl" in dockerfile
-    assert "BROWSER_PATH=/usr/bin/chromium" in dockerfile
-    assert "CHROME_BIN=/usr/bin/chromium" in dockerfile
-    # The image must NOT bake MATERIALSCOPE_HOME as an env default — an
-    # image-local directory is ephemeral, and baking it would silently
-    # satisfy the production "explicitly configured" contract with storage
-    # that is not durable. The mkdir creates only the mountpoint/default
-    # dir; docker/start.sh applies the default solely outside production.
-    assert "MATERIALSCOPE_HOME=/data/materialscope" not in dockerfile
-    assert "mkdir -p /data/materialscope" in dockerfile
-    assert "EXPOSE 8050" in dockerfile
-    assert "HEALTHCHECK" in dockerfile
-    assert 'http://127.0.0.1:${PORT:-8050}/health' in dockerfile
-    assert "_stcore/health" not in dockerfile
-    assert 'CMD ["/app/docker/start.sh"]' in dockerfile
-    # Docker must keep consuming the same requirements.txt that pyproject
-    # declares as its dynamic runtime dependency source.
-    assert "COPY requirements.txt ." in dockerfile
-    assert "pip install -r requirements.txt" in dockerfile
-
-
-def test_container_entrypoint_runs_combined_dash_server_only():
-    start_script = _repo_text("docker/start.sh")
-
-    assert 'exec python -m dash_app.server --host 0.0.0.0 --port "${PORT:-8050}"' in start_script
-    assert 'MATERIALSCOPE_API_URL:-http://127.0.0.1:${PORT:-8050}' in start_script
-    # Non-production default only — production must set MATERIALSCOPE_HOME
-    # explicitly to a real mounted volume.
-    assert 'MATERIALSCOPE_HOME:-/data/materialscope' in start_script
-    assert 'prod|production' in start_script
-    assert "python -m backend.main" not in start_script
-    assert "streamlit run app.py" not in start_script
-    assert "&" not in start_script
 
 
 def _uvicorn_run_kwargs() -> dict[str, str | int | None]:
@@ -113,49 +75,24 @@ def test_standalone_backend_refuses_production_env(monkeypatch):
         backend_main.main()
 
 
-def test_dockerfile_does_not_claim_image_dir_is_a_volume():
-    """/data/materialscope is a mountpoint default, never a baked-in volume."""
-    dockerfile = _repo_text("Dockerfile")
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.20", "example.test"])
+def test_dashboard_refuses_non_loopback_bind(monkeypatch, host):
+    """No login means any visitor is the local user; never listen off-machine."""
+    from dash_app import server
 
-    # No VOLUME instruction may present image storage as durable; the
-    # disclaimer comment documenting the ephemerality must stay.
-    assert not any(
-        line.strip().upper().startswith("VOLUME")
-        for line in dockerfile.splitlines()
-    )
-    assert "NOT a persistent volume" in dockerfile
+    monkeypatch.setattr("sys.argv", ["server", "--host", host])
+    monkeypatch.setattr(server.uvicorn, "run", lambda *a, **k: pytest.fail("server started"))
+    with pytest.raises(SystemExit, match="local-only"):
+        server.main()
 
 
-def test_production_startup_contract_enforced_in_code():
-    """The doc's startup contract must be real, not prose: each listed
-    failure mode must raise at config load / app construction."""
-    import pytest
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
+def test_dashboard_accepts_loopback_bind(monkeypatch, host):
+    from dash_app import server
 
-    from dash_app.auth.config import load_auth_config
-
-    prod = {
-        "MATERIALSCOPE_ENV": "production",
-        "MATERIALSCOPE_AUTH_PROVIDER": "google",
-        "GOOGLE_CLIENT_ID": "id",
-        "GOOGLE_CLIENT_SECRET": "sec",
-        "MATERIALSCOPE_SESSION_SECRET": "s" * 32,
-        "MATERIALSCOPE_BASE_URL": "https://scope.example.com",
-        "MATERIALSCOPE_DEPLOYMENT_TOPOLOGY": "single-replica",
-    }
-    # Baseline: a complete environment loads.
-    load_auth_config(dict(prod))
-
-    for key in (
-        "MATERIALSCOPE_SESSION_SECRET",
-        "MATERIALSCOPE_BASE_URL",
-        "MATERIALSCOPE_DEPLOYMENT_TOPOLOGY",
-    ):
-        bad = dict(prod)
-        bad[key] = ""
-        with pytest.raises(RuntimeError, match="MATERIALSCOPE"):
-            load_auth_config(bad)
-
-    with pytest.raises(RuntimeError):
-        load_auth_config({**prod, "MATERIALSCOPE_BASE_URL": "http://x.test"})
-    with pytest.raises(RuntimeError):
-        load_auth_config({**prod, "MATERIALSCOPE_DEPLOYMENT_TOPOLOGY": "multi"})
+    started = {}
+    monkeypatch.setattr("sys.argv", ["server", "--host", host, "--port", "8799"])
+    monkeypatch.setattr(server, "create_combined_app", lambda **k: object())
+    monkeypatch.setattr(server.uvicorn, "run", lambda app, **k: started.update(k))
+    server.main()
+    assert started["host"] == host

@@ -137,13 +137,13 @@ layout = html.Div(
                                     dbc.CardBody(
                                         [
                                             html.H5(id="deconvolution-setup-title", className="mb-3"),
-                                            dbc.Label(id="deconvolution-lbl-dataset"),
+                                            dbc.Label(id="deconvolution-lbl-dataset", html_for="deconvolution-dataset-select"),
                                             dcc.Dropdown(
                                                 id="deconvolution-dataset-select",
                                                 className="ta-dropdown",
                                             ),
                                             html.Div(id="deconvolution-dataset-status", className="mt-2"),
-                                            dbc.Label(id="deconvolution-lbl-basis", className="mt-3"),
+                                            dbc.Label(id="deconvolution-lbl-basis", className="mt-3", html_for="deconvolution-basis-select"),
                                             dcc.Dropdown(
                                                 id="deconvolution-basis-select",
                                                 className="ta-dropdown",
@@ -161,7 +161,7 @@ layout = html.Div(
                                                 [
                                                     dbc.Col(
                                                         [
-                                                            dbc.Label(id="deconvolution-lbl-n-peaks"),
+                                                            dbc.Label(id="deconvolution-lbl-n-peaks", html_for="deconvolution-n-peaks"),
                                                             dbc.Input(
                                                                 id="deconvolution-n-peaks",
                                                                 type="number",
@@ -174,7 +174,7 @@ layout = html.Div(
                                                     ),
                                                     dbc.Col(
                                                         [
-                                                            dbc.Label(id="deconvolution-lbl-shape"),
+                                                            dbc.Label(id="deconvolution-lbl-shape", html_for="deconvolution-peak-shape"),
                                                             dcc.Dropdown(
                                                                 id="deconvolution-peak-shape",
                                                                 className="ta-dropdown",
@@ -199,7 +199,7 @@ layout = html.Div(
                                                         [
                                                             dbc.Col(
                                                                 [
-                                                                    dbc.Label(id="deconvolution-lbl-range-min"),
+                                                                    dbc.Label(id="deconvolution-lbl-range-min", html_for="deconvolution-range-min"),
                                                                     dbc.Input(
                                                                         id="deconvolution-range-min",
                                                                         type="number",
@@ -208,7 +208,7 @@ layout = html.Div(
                                                             ),
                                                             dbc.Col(
                                                                 [
-                                                                    dbc.Label(id="deconvolution-lbl-range-max"),
+                                                                    dbc.Label(id="deconvolution-lbl-range-max", html_for="deconvolution-range-max"),
                                                                     dbc.Input(
                                                                         id="deconvolution-range-max",
                                                                         type="number",

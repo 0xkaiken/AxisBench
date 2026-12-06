@@ -19,7 +19,6 @@ from dash_app.components.page_guidance import (
     page_intro,
     prereq_or_empty_help,
 )
-from dash_app.components.project_access import project_list
 from utils.i18n import normalize_ui_locale, translate_ui
 
 dash.register_page(__name__, path="/project", title="Project - AxisBench")
@@ -124,7 +123,6 @@ layout = html.Div(
                 ),
                 dbc.Col(
                     [
-                        html.Div(id="project-list-panel"),
                         dbc.Card(
                             dbc.CardBody(
                                 [
@@ -412,17 +410,6 @@ def stage_project_upload(contents, file_name, locale_data):
     payload = {"file_name": name, "archive_base64": content_string}
     prefix = translate_ui(loc, "project.dash.selected_archive_prefix")
     return payload, f"{prefix} {payload['file_name']}"
-
-
-@callback(
-    Output("project-list-panel", "children"),
-    Input("project-id", "data"),
-    Input("project-page-refresh", "data"),
-    Input("workspace-refresh", "data"),
-    Input("ui-locale", "data"),
-)
-def render_project_list(project_id, _refresh, _global_refresh, locale_data):
-    return project_list(_loc(locale_data), project_id)
 
 
 @callback(

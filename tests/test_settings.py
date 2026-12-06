@@ -7,21 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.principal import mint_principal_token, principal_for_identity
-from dash_app.auth.config import AuthConfig
-from dash_app.server import create_combined_app
+from backend.app import create_app as create_backend_app
 
 SECRET = "settings-test-secret"
-
-
-def _config(**overrides) -> AuthConfig:
-    base = {
-        "provider": "mock",
-        "session_secret": SECRET,
-        "session_ttl_seconds": 3600,
-        "cookie_secure": False,
-    }
-    base.update(overrides)
-    return AuthConfig(**base)
 
 
 ALICE = principal_for_identity("mock", "alice", email="alice@example.test", name="Alice")
@@ -34,7 +22,7 @@ def _as(principal) -> dict[str, str]:
 
 @pytest.fixture()
 def client() -> TestClient:
-    return TestClient(create_combined_app(auth_config=_config()))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 # --- API contract -------------------------------------------------------------
@@ -104,7 +92,7 @@ def test_settings_are_owner_scoped(client: TestClient):
 
 
 def test_service_token_settings_live_in_local_namespace():
-    app = create_combined_app(api_token="svc", auth_config=_config())
+    app = create_backend_app(api_token="svc", session_secret=SECRET)
     client = TestClient(app)
     # An authenticated user writes her own row.
     alice_headers = {"X-TA-Token": "svc", **_as(ALICE)}
