@@ -70,6 +70,25 @@ def live_server_home(live_server, monkeypatch) -> Path:
     return home
 
 
+@pytest.fixture(autouse=True)
+def _default_local_settings(request):
+    """Every test starts with the default theme and language.
+
+    All requests run as the one local user, so a theme or language saved by an
+    earlier test would otherwise carry over into the next test's fresh session.
+    """
+    if "live_server" in request.fixturenames:
+        body = json.dumps({"theme": "light", "locale": "en"}).encode()
+        req = urllib.request.Request(
+            f"{request.getfixturevalue('live_server')}/settings",
+            data=body,
+            method="PUT",
+            headers={"Content-Type": "application/json"},
+        )
+        urllib.request.urlopen(req, timeout=10).close()
+    yield
+
+
 @pytest.fixture(scope="session")
 def live_server(tmp_path_factory):
     """Run the real combined server on a free port with the mock provider.
