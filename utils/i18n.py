@@ -4199,16 +4199,16 @@ TRANSLATIONS = {
         "en": "Choose an AxisBench project archive first (.axisbench).",
     },
     "project.dash.clear_workspace_warning": {
-        "tr": "Yeni, boş bir proje açılacak. Mevcut projeniz silinmez ve Projelerim listesinde kalır.",
-        "en": "A new, empty project will open. Your current project is not deleted and stays under Your projects.",
+        "tr": "Yeni, boş bir proje mevcut projenin yerini alacak. Saklamak istiyorsanız önce mevcut projenin arşivini indirin.",
+        "en": "A new, empty project will replace the current one. Download the current project archive first if you want to keep it.",
     },
     "project.dash.clear_workspace_confirm": {
         "tr": "Yeni bir proje başlatmayı onaylayın.",
         "en": "Confirm to start a new project.",
     },
     "project.dash.load_replace_warning": {
-        "tr": "Arşiv yeni bir proje olarak açılacak. Mevcut projeniz Projelerim listesinde kalır. Devam etmek için onaylayın.",
-        "en": "The archive opens as a new project. Your current project stays under Your projects. Confirm to continue.",
+        "tr": "Arşiv mevcut projenin yerini alacak. Saklamak istiyorsanız önce mevcut projenin arşivini indirin, sonra onaylayın.",
+        "en": "The archive will replace the current project. Download the current project archive first if you want to keep it, then confirm.",
     },
     "project.dash.load_confirm_simple": {
         "tr": "Seçilen AxisBench arşivini yüklemeyi onaylayın.",
