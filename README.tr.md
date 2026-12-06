@@ -85,10 +85,10 @@ ANTHROPIC_API_KEY=
 4. Aktarılan paketleri uygulamanın arama yaptığı katalog olarak yayımlayın:
 
    ```bash
-   python tools/publish_hosted_library.py --clean
+   python tools/publish_hosted_library.py
    ```
 
-   Katalog `build/reference_library_hosted/` dizinine yazılır. Başka bir dizinde tutmak için `MATERIALSCOPE_LIBRARY_HOSTED_ROOT` değişkenini tanımlayın.
+   Katalog `build/reference_library_hosted/` dizinine yazılır. Başka bir dizinde tutmak için `MATERIALSCOPE_LIBRARY_HOSTED_ROOT` değişkenini bu iş için ayrılmış boş bir dizine ayarlayın.
 5. Yerel sunucunun kütüphane aramalarını yetkilendirebilmesi için `.env` içinde `MATERIALSCOPE_LIBRARY_DEV_CLOUD_AUTH=1` satırını bırakın.
 
 **4. Yapay zeka ile rapor taslağı (isteğe bağlı, ücretli).** [Anthropic Console](https://console.anthropic.com) üzerinden bir API anahtarı oluşturun. Ardından `MATERIALSCOPE_LLM_ENABLED=1` ve `ANTHROPIC_API_KEY` değerlerini tanımlayın. Aylık harcamayı sınırlamak için `MATERIALSCOPE_LLM_MONTHLY_BUDGET_USD` değişkenini de kullanabilirsiniz.

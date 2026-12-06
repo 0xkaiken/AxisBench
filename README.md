@@ -85,10 +85,10 @@ ANTHROPIC_API_KEY=
 4. Publish the ingested packages as the catalog the app searches:
 
    ```bash
-   python tools/publish_hosted_library.py --clean
+   python tools/publish_hosted_library.py
    ```
 
-   The catalog is written to `build/reference_library_hosted/`. Set `MATERIALSCOPE_LIBRARY_HOSTED_ROOT` to store it somewhere else.
+   The catalog is written to `build/reference_library_hosted/`. Set `MATERIALSCOPE_LIBRARY_HOSTED_ROOT` to a dedicated, empty folder to store it somewhere else.
 5. Keep `MATERIALSCOPE_LIBRARY_DEV_CLOUD_AUTH=1` in `.env` so the local server can authorize library searches.
 
 **4. AI report drafting (optional, paid).** Create an API key in the [Anthropic Console](https://console.anthropic.com). Then set `MATERIALSCOPE_LLM_ENABLED=1` and `ANTHROPIC_API_KEY`. You can also set `MATERIALSCOPE_LLM_MONTHLY_BUDGET_USD` to cap monthly spend.
