@@ -153,7 +153,7 @@ layout = html.Div(
                                             html.Div(
                                                 id="kinetics-datasets-panel",
                                                 children=[
-                                                    dbc.Label(id="kinetics-lbl-datasets", className="mt-3"),
+                                                    dbc.Label(id="kinetics-lbl-datasets", className="mt-3", html_for="kinetics-dataset-select"),
                                                     dcc.Dropdown(
                                                         id="kinetics-dataset-select",
                                                         multi=True,
@@ -206,7 +206,7 @@ layout = html.Div(
                                                         [
                                                             dbc.Col(
                                                                 [
-                                                                    dbc.Label(id="kinetics-lbl-alpha-min"),
+                                                                    dbc.Label(id="kinetics-lbl-alpha-min", html_for="kinetics-alpha-min"),
                                                                     dbc.Input(
                                                                         id="kinetics-alpha-min",
                                                                         type="number",
@@ -219,7 +219,7 @@ layout = html.Div(
                                                             ),
                                                             dbc.Col(
                                                                 [
-                                                                    dbc.Label(id="kinetics-lbl-alpha-max"),
+                                                                    dbc.Label(id="kinetics-lbl-alpha-max", html_for="kinetics-alpha-max"),
                                                                     dbc.Input(
                                                                         id="kinetics-alpha-max",
                                                                         type="number",
@@ -232,7 +232,7 @@ layout = html.Div(
                                                             ),
                                                             dbc.Col(
                                                                 [
-                                                                    dbc.Label(id="kinetics-lbl-alpha-step"),
+                                                                    dbc.Label(id="kinetics-lbl-alpha-step", html_for="kinetics-alpha-step"),
                                                                     dbc.Input(
                                                                         id="kinetics-alpha-step",
                                                                         type="number",
@@ -249,7 +249,7 @@ layout = html.Div(
                                                 ],
                                                 style={"display": "none"},
                                             ),
-                                            dbc.Label(id="kinetics-lbl-confidence", className="mt-3"),
+                                            dbc.Label(id="kinetics-lbl-confidence", className="mt-3", html_for="kinetics-confidence"),
                                             dbc.Input(
                                                 id="kinetics-confidence",
                                                 type="number",

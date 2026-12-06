@@ -188,7 +188,7 @@ def workflow_template_card(
     return dbc.Card(
         dbc.CardBody(
             [
-                html.H5(id=card_title_id, children="", className="mb-3"),
+                html.Label(id=card_title_id, children="", htmlFor=select_id, className="h5 d-block mb-3"),
                 dbc.Select(id=select_id, options=options, value=default_value),
                 html.P("", className="text-muted small mt-2", id=description_id),
             ]

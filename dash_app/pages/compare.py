@@ -70,9 +70,14 @@ layout = html.Div(
                         dbc.Card(
                             dbc.CardBody(
                                 [
-                                    dbc.Label(id="compare-lbl-analysis-type", children=""),
+                                    dbc.Label(id="compare-lbl-analysis-type", children="", html_for="compare-analysis-type"),
                                     dbc.Select(id="compare-analysis-type"),
-                                    dbc.Label(id="compare-lbl-selected-runs", className="mt-3", children=""),
+                                    dbc.Label(
+                                        id="compare-lbl-selected-runs",
+                                        className="mt-3",
+                                        children="",
+                                        html_for="compare-selected-runs",
+                                    ),
                                     html.Div(
                                         id="compare-selected-runs-shell",
                                         children=dcc.Dropdown(
@@ -91,7 +96,7 @@ layout = html.Div(
                                         value="best",
                                         inline=False,
                                     ),
-                                    dbc.Label(id="compare-lbl-workspace-notes", className="mt-3", children=""),
+                                    dbc.Label(id="compare-lbl-workspace-notes", className="mt-3", children="", html_for="compare-notes"),
                                     dbc.Textarea(id="compare-notes", style={"height": "120px"}),
                                     dbc.Button("", id="save-compare-workspace-btn", color="primary", className="mt-3"),
                                     html.Div(id="compare-status", className="mt-3"),
@@ -103,7 +108,7 @@ layout = html.Div(
                             dbc.CardBody(
                                 [
                                     html.H5(id="compare-h5-batch", className="mb-3", children=""),
-                                    dbc.Label(id="compare-lbl-workflow-template", children=""),
+                                    dbc.Label(id="compare-lbl-workflow-template", children="", html_for="compare-batch-template-select"),
                                     dbc.Select(id="compare-batch-template-select"),
                                     dbc.Button(
                                         "",
@@ -121,9 +126,9 @@ layout = html.Div(
                             dbc.CardBody(
                                 [
                                     html.H5(id="compare-h5-recipe-diff", className="mb-3", children=""),
-                                    dbc.Label(id="compare-lbl-recipe-left", children=""),
+                                    dbc.Label(id="compare-lbl-recipe-left", children="", html_for="compare-recipe-left"),
                                     dbc.Select(id="compare-recipe-left"),
-                                    dbc.Label(id="compare-lbl-recipe-right", className="mt-2", children=""),
+                                    dbc.Label(id="compare-lbl-recipe-right", className="mt-2", children="", html_for="compare-recipe-right"),
                                     dbc.Select(id="compare-recipe-right"),
                                     dbc.Button(
                                         "",

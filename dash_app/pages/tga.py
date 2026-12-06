@@ -529,7 +529,9 @@ def _unit_mode_card() -> dbc.Card:
     return dbc.Card(
         dbc.CardBody(
             [
-                html.H5(id="tga-unit-card-title", children="", className="mb-3"),
+                html.Label(
+                    id="tga-unit-card-title", children="", htmlFor="tga-unit-mode-select", className="h5 d-block mb-3"
+                ),
                 dbc.Select(id="tga-unit-mode-select", options=[], value="auto"),
                 html.P("", className="text-muted small mt-2", id="tga-unit-mode-description"),
             ]
