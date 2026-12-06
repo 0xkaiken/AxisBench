@@ -76,13 +76,18 @@ def test_logout_revokes_session(page, live_server, e2e_artifact):
     login(page, live_server, return_to="/app/settings")
     page.wait_for_selector("#settings-page-slot", timeout=20000)
     page.wait_for_selector("#settings-logout-btn", timeout=20000)
-    page.click("#settings-logout-btn")
-    # Logout redirects to the public root; the session cookie is revoked.
-    page.wait_for_function("location.pathname === '/'", timeout=20000)
-    resp = page.context.request.get(f"{live_server}/app/", max_redirects=0)
+    signed_in_cookies = page.context.cookies()
+    with page.expect_response(lambda r: "/auth/logout" in r.url, timeout=20000):
+        page.click("#settings-logout-btn")
+    # The root now redirects into the app, so check the revoked session cookie
+    # in a fresh context instead of following the browser's redirect chain.
+    fresh = page.context.browser.new_context()
+    fresh.add_cookies(signed_in_cookies)
+    resp = fresh.request.get(f"{live_server}/app/", max_redirects=0)
     assert resp.status in (302, 303, 307, 308)
     location = resp.headers.get("location", "")
     assert location.startswith("/auth/login")
+    fresh.close()
     e2e_artifact({"post_logout_status": resp.status, "location": location})
 
 
