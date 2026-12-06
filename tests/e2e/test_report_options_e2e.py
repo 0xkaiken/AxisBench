@@ -105,7 +105,8 @@ def test_report_follows_chosen_date_order_and_figure_theme(
     page.select_option("#report-export-format", "pdf")
     page.select_option("#report-date-format", "dmy")
     page.select_option("#report-figure-theme", "light")
-    assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
+    # The saved theme is reapplied after the page loads; wait for it instead of reading it once.
+    page.wait_for_function("document.documentElement.getAttribute('data-theme') === 'dark'", timeout=10000)
     light = _download_report(page, out_dir / "report_light_dmy.pdf")
     assert light["figure_tones"] == ["light"], light["figure_tones"]
     assert re.search(r"^\s*\d{2}\.\d{2}\.\d{4}\s*$", light["title_block"], flags=re.MULTILINE), light["title_block"]
