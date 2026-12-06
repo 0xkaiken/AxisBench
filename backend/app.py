@@ -178,7 +178,6 @@ def _require_token(expected_token: str | None, provided_token: str | None) -> No
 _PUBLIC_API_PATHS = (
     "/health",
     "/api/me",
-    "/auth",
     "/app",
     "/open-data",
 )

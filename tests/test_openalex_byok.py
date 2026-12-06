@@ -18,9 +18,8 @@ from backend.user_secrets import (
     user_secret_status,
 )
 from core.literature_provider import OpenAlexHTTPClient, fetch_openalex_rate_limit
-from dash_app.auth.config import AuthConfig
+from backend.app import create_app as create_backend_app
 from dash_app.components.literature_compare_ui import _provider_limit_reason
-from dash_app.server import create_combined_app
 from tests.test_backend_details import _headers, _seed_xrd_result_store
 
 SECRET = "byok-test-secret-that-is-long-enough-123"
@@ -133,8 +132,7 @@ def _as(principal) -> dict[str, str]:
 
 @pytest.fixture()
 def client() -> TestClient:
-    config = AuthConfig(provider="mock", session_secret=SECRET, session_ttl_seconds=3600, cookie_secure=False)
-    return TestClient(create_combined_app(auth_config=config))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 def test_key_is_verified_stored_and_never_returned(client, monkeypatch):

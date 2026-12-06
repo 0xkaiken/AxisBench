@@ -5,7 +5,6 @@ Pins the local workbench boundary:
 - ``/app/`` serves the MaterialScope Dash application; every scientific page,
   callback endpoint, dependency/layout endpoint, and asset resolves under the
   prefix.
-- ``/auth/*`` is reserved for authentication — nothing else may claim it.
 - Legacy root-level Dash paths (``/dsc``, ``/_dash-layout``) must not answer.
 """
 
@@ -41,13 +40,6 @@ def test_app_without_trailing_slash_redirects(client: TestClient):
     r = client.get("/app", follow_redirects=False)
     assert r.status_code in (301, 307, 308)
     assert r.headers["location"] == "/app/"
-
-
-@pytest.mark.parametrize("path", ["/auth", "/auth/", "/auth/login", "/auth/callback"])
-def test_auth_namespace_is_reserved_not_captured(client: TestClient, path: str):
-    """`/auth/*` must not fall through to the Dash page catch-all."""
-    r = client.get(path, follow_redirects=False)
-    assert r.status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -89,20 +81,4 @@ class TestSecurityHeaders:
             assert r.headers.get("x-frame-options") == "DENY", path
             assert r.headers.get("x-content-type-options") == "nosniff", path
 
-    def test_hsts_only_in_secure_mode(self, client: TestClient, monkeypatch):
-        """HSTS is emitted only when the deployment is HTTPS-first."""
-        from dash_app.auth.config import AuthConfig
-
-        secure = TestClient(
-            create_combined_app(
-                auth_config=AuthConfig(
-                    provider="mock",
-                    session_secret="x" * 40,
-                    cookie_secure=True,
-                )
-            )
-        )
-        r = secure.get("/")
-        assert r.headers.get("strict-transport-security") == (
-            "max-age=31536000; includeSubDomains"
-        )
+    

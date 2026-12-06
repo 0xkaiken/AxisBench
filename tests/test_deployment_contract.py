@@ -71,38 +71,3 @@ def test_standalone_backend_refuses_production_env(monkeypatch):
     monkeypatch.setenv("MATERIALSCOPE_ENV", "production")
     with pytest.raises(SystemExit):
         backend_main.main()
-
-
-def test_production_startup_contract_enforced_in_code():
-    """The doc's startup contract must be real, not prose: each listed
-    failure mode must raise at config load / app construction."""
-    import pytest
-
-    from dash_app.auth.config import load_auth_config
-
-    prod = {
-        "MATERIALSCOPE_ENV": "production",
-        "MATERIALSCOPE_AUTH_PROVIDER": "google",
-        "GOOGLE_CLIENT_ID": "id",
-        "GOOGLE_CLIENT_SECRET": "sec",
-        "MATERIALSCOPE_SESSION_SECRET": "s" * 32,
-        "MATERIALSCOPE_BASE_URL": "https://scope.example.com",
-        "MATERIALSCOPE_DEPLOYMENT_TOPOLOGY": "single-replica",
-    }
-    # Baseline: a complete environment loads.
-    load_auth_config(dict(prod))
-
-    for key in (
-        "MATERIALSCOPE_SESSION_SECRET",
-        "MATERIALSCOPE_BASE_URL",
-        "MATERIALSCOPE_DEPLOYMENT_TOPOLOGY",
-    ):
-        bad = dict(prod)
-        bad[key] = ""
-        with pytest.raises(RuntimeError, match="MATERIALSCOPE"):
-            load_auth_config(bad)
-
-    with pytest.raises(RuntimeError):
-        load_auth_config({**prod, "MATERIALSCOPE_BASE_URL": "http://x.test"})
-    with pytest.raises(RuntimeError):
-        load_auth_config({**prod, "MATERIALSCOPE_DEPLOYMENT_TOPOLOGY": "multi"})

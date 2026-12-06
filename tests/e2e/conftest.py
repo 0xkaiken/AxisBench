@@ -1,8 +1,7 @@
 """Browser E2E fixtures (PR-29): real Chromium against a real uvicorn server.
 
-The server runs the production entrypoint (`python -m dash_app.server`) in a
-subprocess with the deterministic mock OAuth provider — no Google network
-access, fully controlled test authentication.
+The server runs the real entrypoint (`python -m dash_app.server`) in a
+subprocess, exactly as a local user starts AxisBench.
 
 Artifacts for CI debugging: on test failure a screenshot + page HTML + a
 Playwright trace are written under ``tests/e2e/artifacts/``.
@@ -32,7 +31,6 @@ playwright_sync = pytest.importorskip(
 
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 
-SESSION_SECRET = "e2e-session-secret-0123456789abcdef0123456789abcdef"
 
 
 def _free_port() -> int:
@@ -88,14 +86,10 @@ def live_server(tmp_path_factory):
     env = dict(os.environ)
     env.update(
         {
-            "MATERIALSCOPE_AUTH_PROVIDER": "mock",
-            "MATERIALSCOPE_SESSION_SECRET": SESSION_SECRET,
             "MATERIALSCOPE_HOME": str(home),
             "MATERIALSCOPE_API_URL": base_url,
             "MATERIALSCOPE_ONLINE_SEARCH": "false",
             "MATERIALSCOPE_ENV": "",
-            "MATERIALSCOPE_ADMIN_EMAILS": "e2e-admin@example.test",
-            "MATERIALSCOPE_ADMIN_TITLE": "CEO",
             "PYTHONUTF8": "1",
         }
     )

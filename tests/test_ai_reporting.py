@@ -14,8 +14,7 @@ from backend.ai_credits import CreditLedger
 from backend.ai_reporting import build_facts, validate_sentences
 from backend.llm import LLMRefused, LLMResult, LLMUsage, cost_usd, estimate_max_cost_usd, set_llm_client_for_tests
 from backend.principal import mint_principal_token, principal_for_identity
-from dash_app.auth.config import AuthConfig
-from dash_app.server import create_combined_app
+from backend.app import create_app as create_backend_app
 
 SECRET = "ai-test-secret"
 ALICE = principal_for_identity("mock", "alice", email="alice@example.test", name="Alice")
@@ -59,8 +58,7 @@ def fake_llm(monkeypatch):
 
 @pytest.fixture()
 def client() -> TestClient:
-    config = AuthConfig(provider="mock", session_secret=SECRET, session_ttl_seconds=3600, cookie_secure=False)
-    return TestClient(create_combined_app(auth_config=config))
+    return TestClient(create_backend_app(session_secret=SECRET))
 
 
 def _result(client: TestClient, principal, thermal_dataset) -> tuple[str, str]:

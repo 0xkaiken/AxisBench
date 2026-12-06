@@ -2,30 +2,15 @@
 
 from __future__ import annotations
 
-import urllib.parse
 from pathlib import Path
 
 
-def login(
-    page, base_url: str, *, user: str = "user", return_to: str = "/app/"
-) -> None:
-    """Drive the real OAuth flow end-to-end via the mock provider.
+def login(page, base_url: str, *, user: str = "user", return_to: str = "/app/") -> None:
+    """Open the dashboard at ``return_to``; AxisBench is local-only, no sign-in.
 
-    ``/auth/login`` → provider authorize URL (mock → straight back to
-    ``/auth/callback``) → session cookie set → redirect to ``return_to``.
-
-    First sign-in opens the blocking profile survey; unless
-    ``answer_survey`` is False it is answered through the modal so other
-    tests see the app. Pages that are not Dash app pages are left alone.
+    ``user`` is kept so call sites stay readable; every visitor is the local user.
     """
-    target = (
-        f"{base_url}/auth/login?return_to={urllib.parse.quote(return_to, safe='')}"
-        f"&login_hint={urllib.parse.quote(user)}"
-    )
-    page.goto(target, wait_until="commit")
-    page.wait_for_url(
-        f"{base_url}{return_to}*", timeout=20000, wait_until="commit"
-    )
+    page.goto(f"{base_url}{return_to}", wait_until="commit")
 
 
 def import_via_wizard(page, file_path: Path, *, modality: str = "DSC") -> None:

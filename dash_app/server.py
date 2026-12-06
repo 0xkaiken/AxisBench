@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -54,18 +55,41 @@ class _AbsoluteFormTargetMiddleware:
         await self.app(scope, receive, send)
 
 
+class _LocalPrincipalMiddleware:
+    """Every request acts as the single local user (there is no login)."""
+
+    def __init__(self, app, *, signing_secret: str):
+        self.app = app
+        self.signing_secret = signing_secret
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+        from backend.principal import (
+            LOCAL_PRINCIPAL,
+            PRINCIPAL_SCOPE_KEY,
+            reset_request_auth,
+            set_request_auth,
+        )
+
+        scope[PRINCIPAL_SCOPE_KEY] = LOCAL_PRINCIPAL
+        token = set_request_auth(LOCAL_PRINCIPAL, self.signing_secret)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            reset_request_auth(token)
+
+
 class _SecurityHeadersMiddleware:
     """Baseline security headers on every response (PR-29).
 
     Deliberately modest — no CSP (Dash's inline bootstrap/eval patterns make
-    a strict policy a separate, riskier change). ``Strict-Transport-Security``
-    is only emitted when the deployment is HTTPS-first (``cookie_secure``),
-    matching the production cookie contract.
+    a strict policy a separate, riskier change).
     """
 
-    def __init__(self, app, *, hsts: bool = False):
+    def __init__(self, app):
         self.app = app
-        self.hsts = hsts
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -83,10 +107,6 @@ class _SecurityHeadersMiddleware:
                     (b"cross-origin-opener-policy", b"same-origin"),
                     (b"x-permitted-cross-domain-policies", b"none"),
                 ]
-                if self.hsts:
-                    baseline.append(
-                        (b"strict-transport-security", b"max-age=31536000; includeSubDomains")
-                    )
                 for name, value in baseline:
                     if name not in present:
                         headers.append((name, value))
@@ -106,7 +126,7 @@ def _register_dash_catchall(dash_app) -> None:
 
     Since PR-25 the catch-all must be scoped to ``routes_pathname_prefix``
     (``/app/{path:path}``): the stock global ``{path:path}`` would swallow
-    the public ``/`` surface and the reserved ``/auth/*`` namespace. The
+    the server-root ``/`` redirect. The
     scoped implementation mirrors Dash's own (it sets the per-request
     ContextVar around ``dash_app.index()``) and replaces the backend's
     ``_setup_catchall`` so the later lifespan call re-registers the same
@@ -142,14 +162,13 @@ def _register_dash_catchall(dash_app) -> None:
     backend._setup_catchall()  # noqa: SLF001
 
 
-def create_combined_app(
-    *, api_token: str | None = None, auth_config=None
-):
+def create_combined_app(*, api_token: str | None = None):
     """Create the MaterialScope FastAPI app with the native Dash FastAPI backend.
 
     One ASGI app serves both the REST API and the Dash UI: Dash (4.2+) registers
     its routes directly on the existing FastAPI instance, so no WSGI bridge is
-    involved anywhere in the request path.
+    involved anywhere in the request path. There is no login: every request
+    acts as the single local user.
     """
     if api_token:
         # Explicit server token is authoritative: synchronize the co-located
@@ -161,61 +180,17 @@ def create_combined_app(
     from dash_app.app import create_dash_app
     from dash_app.public_surface import register_public_surface
 
-    from dash_app.auth.config import load_auth_config, validate_runtime_auth_config
-    from dash_app.auth.middleware import MaterialScopeAuthMiddleware
-    from dash_app.auth.providers import build_provider
-    from dash_app.auth.routes import build_auth_router
-    from dash_app.auth.session import SessionStore
-
-    auth = auth_config or load_auth_config()
-    # Defense in depth: enforce the production deployment contract even for
-    # directly-constructed configs that bypassed load_auth_config.
-    validate_runtime_auth_config(auth)
-    if auth.production and auth.auth_enabled:
-        # Stateful production mode: user records, settings, presets,
-        # workspaces, and journals all resolve to local storage, so an
-        # explicitly configured, writable durable root is mandatory — never
-        # the ~/.materialscope fallback or ephemeral image storage.
-        from backend.persistence import require_durable_storage_root
-
-        require_durable_storage_root()
-    sessions = SessionStore(auth.session_ttl_seconds)
-    provider = build_provider(auth)
-    users = None
-    if provider is not None:
-        from backend.users import UserStore
-
-        users = UserStore()
-
-    api = create_backend(
-        api_token=api_token,
-        session_secret=auth.session_secret,
-        # When web auth is enabled the data plane must not stay open: API
-        # routes then require a verified user principal or the service token.
-        principal_required=auth.auth_enabled,
-    )
+    # Signs the co-located Dash -> backend principal header for this process.
+    signing_secret = secrets.token_urlsafe(32)
+    api = create_backend(api_token=api_token, session_secret=signing_secret)
     dash_app = create_dash_app(server=api)
     register_public_surface(
         api, app_prefix=dash_app.config.routes_pathname_prefix
     )
-    if provider is not None:
-        api.include_router(build_auth_router(auth, sessions, provider, users))
     _register_dash_catchall(dash_app)
     api.state.dash_app = dash_app
-    api.state.auth_config = auth
-    api.state.session_store = sessions
-    api.state.auth_provider = provider
-    api.state.user_store = users
-    # Guards /app/* (session cookie -> request-scoped principal).
-    api.add_middleware(
-        MaterialScopeAuthMiddleware,
-        config=auth,
-        sessions=sessions,
-        app_prefix=dash_app.config.routes_pathname_prefix,
-    )
-    # Baseline security headers on every response; HSTS only in HTTPS-first
-    # deployments (cookie_secure implies a TLS-terminating proxy in front).
-    api.add_middleware(_SecurityHeadersMiddleware, hsts=auth.cookie_secure)
+    api.add_middleware(_LocalPrincipalMiddleware, signing_secret=signing_secret)
+    api.add_middleware(_SecurityHeadersMiddleware)
     # Registered last so it is the outermost middleware: proxy-shaped targets
     # are normalized before Dash's middleware and FastAPI's router see them.
     api.add_middleware(_AbsoluteFormTargetMiddleware)
@@ -250,8 +225,7 @@ def main() -> None:
     if warning:
         print(warning, flush=True)
     # proxy_headers=False: do not trust X-Forwarded-* from arbitrary direct
-    # clients — production OAuth origins come from MATERIALSCOPE_BASE_URL,
-    # never from forwarded headers.
+    # clients.
     uvicorn.run(
         app,
         host=args.host,
