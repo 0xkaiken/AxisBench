@@ -197,40 +197,7 @@ def test_literature_compare_runs_on_the_users_key(monkeypatch):
 def test_limit_reason_is_worded_for_the_key_owner():
     server = _provider_limit_reason("en", {"no_results_reason": "quota_exhausted", "api_key_source": "server"})
     user = _provider_limit_reason("en", {"no_results_reason": "quota_exhausted", "api_key_source": "user"})
-    assert "Settings" in server and "your own" in server
+    assert "MATERIALSCOPE_OPENALEX_API_KEY" in server and "your own" in server
     assert "Your OpenAlex key" in user
     assert _provider_limit_reason("tr", {"provider_query_status": "invalid_api_key", "api_key_source": "user"})
     assert _provider_limit_reason("en", {"no_results_reason": "provider_unavailable"}) == ""
-
-
-# --- settings page -------------------------------------------------------------
-
-
-def _status_response(code: int) -> httpx.HTTPStatusError:
-    request = httpx.Request("PUT", "http://backend/settings/openalex-key")
-    return httpx.HTTPStatusError("x", request=request, response=httpx.Response(code, request=request))
-
-
-def test_settings_card_reflects_status():
-    from dash_app.pages.settings import _openalex_card
-
-    saved = str(_openalex_card("en", {"available": True, "configured": True, "hint": "abcd"}))
-    assert "abcd" in saved and "openalex.org/settings/api" in saved
-    assert "can't be stored" in str(_openalex_card("en", {"available": False, "configured": False}))
-
-
-def test_settings_callback_messages(monkeypatch):
-    import dash_app.api_client as api
-    from dash_app.pages import settings
-
-    monkeypatch.setattr(api, "save_openalex_key", lambda key: {"configured": True, "hint": "abcd", "daily_budget_usd": 1.0})
-    message, cleared, style = settings._apply_openalex_action("save", USER_KEY, "en")
-    assert "Daily budget: $1" in message and cleared == "" and style is None
-
-    def rejected(key):
-        raise _status_response(400)
-
-    monkeypatch.setattr(api, "save_openalex_key", rejected)
-    message, *_ = settings._apply_openalex_action("save", "bad", "tr")
-    assert "kabul etmedi" in message
-    assert "Paste a key" in settings._apply_openalex_action("save", "  ", "en")[0]

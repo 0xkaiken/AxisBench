@@ -225,17 +225,17 @@ TRANSLATIONS = {
     },
     "literature.reason.quota_exhausted.server": {
         "tr": "Paylaşımlı OpenAlex günlük bütçesi bugün için doldu; 00:00 UTC'de yenilenir. "
-        "Beklemeden devam etmek için Ayarlar'dan kendi ücretsiz OpenAlex anahtarını ekleyebilirsin.",
+        "Beklemeden devam etmek için MATERIALSCOPE_OPENALEX_API_KEY ile kendi ücretsiz OpenAlex anahtarını ayarlayabilirsin.",
         "en": "The shared OpenAlex daily budget is used up for today; it resets at 00:00 UTC. "
-        "To keep searching now, add your own free OpenAlex key in Settings.",
+        "To keep searching now, set your own free OpenAlex key in MATERIALSCOPE_OPENALEX_API_KEY.",
     },
     "literature.reason.quota_exhausted.user": {
         "tr": "OpenAlex anahtarının günlük bütçesi bugün için doldu; 00:00 UTC'de yenilenir.",
         "en": "Your OpenAlex key's daily budget is used up for today; it resets at 00:00 UTC.",
     },
     "literature.reason.invalid_api_key.user": {
-        "tr": "OpenAlex anahtarın reddedildi. Ayarlar'dan güncelle ya da kaldır.",
-        "en": "OpenAlex rejected your key. Update or remove it in Settings.",
+        "tr": "OpenAlex anahtarın reddedildi; güncelle ya da kaldır.",
+        "en": "OpenAlex rejected your key; update or remove it.",
     },
     "literature.reason.invalid_api_key.server": {
         "tr": "Sunucunun OpenAlex anahtarı reddedildi; yöneticiye haber ver.",

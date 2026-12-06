@@ -41,38 +41,32 @@ def test_every_app_page_renders_its_own_heading(page, page_errors, live_server, 
 
 
 def test_theme_and_locale_persist_across_reload(page, live_server, e2e_artifact):
-    login(page, live_server, user="e2e-locale", return_to="/app/settings")
-    page.wait_for_selector("#settings-theme-select", timeout=20000)
+    """The sidebar theme and language controls persist across a reload."""
+    login(page, live_server, user="e2e-locale", return_to="/app/dsc")
+    page.wait_for_selector("#theme-toggle", timeout=20000)
     page.wait_for_function(
         "sessionStorage.getItem('ui-settings-hydrated') === 'true'", timeout=20000
     )
-    expect(page.locator("h2.ta-hero-title")).to_have_text("Account & Settings", timeout=15000)
+    expect(page.locator("h2.ta-hero-title").first).to_have_text("DSC Analysis", timeout=15000)
 
-    page.click("#settings-theme-select")
-    page.click("[role='option']:has-text('Dark')")
+    page.click("#theme-toggle")
     page.wait_for_function(
         "document.documentElement.getAttribute('data-theme') === 'dark'", timeout=10000
     )
-    page.click("#settings-locale-select")
+    page.click("#locale-select")
     page.click("[role='option']:has-text('Türkçe')")
-    # The page re-renders in Turkish once the locale store changes.
-    expect(page.locator("h2.ta-hero-title")).to_have_text("Hesap ve Ayarlar", timeout=15000)
+    expect(page.locator("h2.ta-hero-title").first).to_have_text("DSC analizi", timeout=15000)
 
     page.reload(wait_until="domcontentloaded")
     page.wait_for_function(
         "document.documentElement.getAttribute('data-theme') === 'dark'", timeout=15000
     )
-    expect(page.locator("h2.ta-hero-title")).to_have_text("Hesap ve Ayarlar", timeout=20000)
-
-    # Persisted per user: another app page also renders in Turkish.
-    page.goto(f"{live_server}/app/dsc", wait_until="domcontentloaded")
     expect(page.locator("h2.ta-hero-title").first).to_have_text("DSC analizi", timeout=25000)
     e2e_artifact(
         {
             "theme_after_reload": page.evaluate(
                 "document.documentElement.getAttribute('data-theme')"
             ),
-            "settings_heading_after_reload": "Hesap ve Ayarlar",
             "dsc_heading_after_reload": page.locator("h2.ta-hero-title").first.inner_text().strip(),
         },
         page=page,
@@ -87,6 +81,7 @@ def test_phone_width_uses_menu_instead_of_sidebar(browser, live_server, e2e_arti
     try:
         page = context.new_page()
         login(page, live_server, user="phone")
+        page.wait_for_selector(".sidebar", state="attached", timeout=20000)
         page.wait_for_function(
             "getComputedStyle(document.querySelector('.sidebar')).position === 'fixed'", timeout=20000
         )
@@ -105,8 +100,8 @@ def test_phone_width_uses_menu_instead_of_sidebar(browser, live_server, e2e_arti
         )
         out_dir = e2e_artifact({"step": "menu open"}, page=page)
         page.screenshot(path=str(out_dir / "menu_open.png"))
-        page.click(".sidebar a[href$='/settings']")
-        page.wait_for_url("**/app/settings", timeout=15000)
+        page.click(".sidebar a[href$='/about']")
+        page.wait_for_url("**/app/about", timeout=15000)
         menu_closed = page.evaluate("!document.body.classList.contains('nav-open')")
     finally:
         context.close()
@@ -126,47 +121,6 @@ def _contrast(fg: str, bg: str) -> float:
 
     hi, lo = sorted((lum(fg), lum(bg)), reverse=True)
     return (hi + 0.05) / (lo + 0.05)
-
-
-def test_survey_dropdowns_are_readable_in_both_themes(browser, live_server, e2e_artifact):
-    """Regression: the first sign-in survey lives in a modal outside
-    .main-content, so in dark mode its dropdown kept a white box with light
-    text and purple options on a dark list."""
-    context = browser.new_context()
-    ratios = {}
-    try:
-        page = context.new_page()
-        login(page, live_server, user="survey-contrast", answer_survey=False)
-        page.wait_for_selector(".onboarding-modal.show #onboarding-role", timeout=20000)
-        page.wait_for_function(
-            "getComputedStyle(document.querySelector('.sidebar')).position === 'fixed'", timeout=20000
-        )
-        for theme in ("light", "dark"):
-            page.evaluate(f"document.documentElement.setAttribute('data-theme', '{theme}')")
-            page.click("#onboarding-role")
-            page.wait_for_selector("[role='option']", timeout=5000)
-            colors = page.evaluate("""() => {
-                const cs = (el) => getComputedStyle(el);
-                const box = document.querySelector('#onboarding-role');
-                const list = document.querySelector("[role='listbox']");
-                const opt = document.querySelector("[role='option']");
-                return {boxFg: cs(box).color, boxBg: cs(box).backgroundColor,
-                        optFg: cs(opt).color, listBg: cs(list).backgroundColor};
-            }""")
-            ratios[theme] = {
-                "box": round(_contrast(colors["boxFg"], colors["boxBg"]), 2),
-                "options": round(_contrast(colors["optFg"], colors["listBg"]), 2),
-            }
-            if theme == "dark":
-                out_dir = e2e_artifact({"step": "dark survey"}, page=page)
-                page.screenshot(path=str(out_dir / "dark_survey.png"))
-            page.keyboard.press("Escape")
-    finally:
-        context.close()
-
-    for theme, pair in ratios.items():
-        assert pair["box"] >= 4.5 and pair["options"] >= 4.5, (theme, pair)
-    e2e_artifact({"contrast_ratios": ratios})
 
 
 def test_desktop_sidebar_collapses_and_stays_collapsed(page, page_errors, live_server, e2e_artifact):

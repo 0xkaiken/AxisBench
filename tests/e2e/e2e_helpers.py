@@ -6,25 +6,8 @@ import urllib.parse
 from pathlib import Path
 
 
-SURVEY_ANSWERS = (("role", "PhD student"), ("sector", "University / academia"), ("material", "Polymers / plastics"))
-
-
-def answer_survey_modal(page, answers=SURVEY_ANSWERS) -> None:
-    """Pick one option per survey dropdown, submit, and close the welcome tour."""
-    for field, label in answers:
-        page.click(f"#onboarding-{field}")
-        page.click(f"[role='option']:has-text('{label}')")
-    page.click("#onboarding-submit")
-    page.wait_for_function(
-        "document.getElementById('onboarding-status')?.textContent === 'done'", timeout=10000
-    )
-    # Answering turns the modal into the three-step welcome; leave it.
-    page.click(".onboarding-modal.show #onboarding-welcome-later", timeout=10000)
-    page.wait_for_selector(".onboarding-modal.show", state="detached", timeout=10000)
-
-
 def login(
-    page, base_url: str, *, user: str = "user", return_to: str = "/app/", answer_survey: bool = True
+    page, base_url: str, *, user: str = "user", return_to: str = "/app/"
 ) -> None:
     """Drive the real OAuth flow end-to-end via the mock provider.
 
@@ -43,13 +26,6 @@ def login(
     page.wait_for_url(
         f"{base_url}{return_to}*", timeout=20000, wait_until="commit"
     )
-    if answer_survey and return_to.startswith("/app"):
-        page.wait_for_function(
-            "['required', 'done'].includes(document.getElementById('onboarding-status')?.textContent)",
-            timeout=20000,
-        )
-        if page.text_content("#onboarding-status") == "required":
-            answer_survey_modal(page)
 
 
 def import_via_wizard(page, file_path: Path, *, modality: str = "DSC") -> None:
