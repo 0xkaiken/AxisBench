@@ -40,7 +40,7 @@ MaterialScope_Setup_<APP_VERSION>.exe
 3. Upload `release\MaterialScope_Setup_<APP_VERSION>.exe` as asset.
 4. Publish release.
 
-## 4. What to send to professors
+## 4. What to send to end users
 
 Share only:
 

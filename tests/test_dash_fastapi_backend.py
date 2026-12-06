@@ -149,7 +149,7 @@ def test_proxy_absolute_form_callback_post_reaches_dash(combined: tuple[FastAPI,
             "changedPropIds": ["proxy-probe-input.value"],
         }
     ).encode()
-    raw_target = b"https://materialscope-preview.vercel.app/app/_dash-update-component"
+    raw_target = b"https://preview.example.test/app/_dash-update-component"
     scope = {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
@@ -161,7 +161,7 @@ def test_proxy_absolute_form_callback_post_reaches_dash(combined: tuple[FastAPI,
         "raw_path": raw_target,
         "query_string": b"",
         "headers": [
-            (b"host", b"materialscope-preview.vercel.app"),
+            (b"host", b"preview.example.test"),
             (b"content-type", b"application/json"),
             (b"content-length", str(len(payload)).encode("ascii")),
         ],
