@@ -45,6 +45,56 @@ Open [http://127.0.0.1:8050](http://127.0.0.1:8050) in your browser.
 
 AxisBench is local-only. It has no landing page, no sign-in, and no account or settings pages: every request runs as the single local user. Theme and language are switched from the sidebar. The server only binds to loopback addresses (`127.0.0.1`, `localhost`, `::1`) and refuses a `--host` such as `0.0.0.0`.
 
+## Set up libraries and API keys (step by step)
+
+None of these steps are needed to analyze your own data. Do them only for the features you want.
+
+**1. Create a `.env` file.** Make a file named `.env` in the repository root, next to `README.md`. The server reads it at startup. Variables already set in your shell take priority, and git ignores `.env`, so your keys stay out of commits. Start from this template and fill in only the lines you need:
+
+```dotenv
+# Literature lookup (OpenAlex)
+MATERIALSCOPE_OPENALEX_EMAIL=you@example.com
+MATERIALSCOPE_OPENALEX_API_KEY=
+
+# Reference-library search against your locally built catalog
+MATERIALSCOPE_LIBRARY_DEV_CLOUD_AUTH=1
+
+# Materials Project ingest (only used by tools/ingest_materials_project.py)
+MP_API_KEY=
+
+# AI-assisted report drafting (off by default)
+MATERIALSCOPE_LLM_ENABLED=0
+ANTHROPIC_API_KEY=
+```
+
+**2. Literature lookup (OpenAlex, free).** Set `MATERIALSCOPE_OPENALEX_EMAIL` to your email address. OpenAlex then routes your requests to its faster "polite pool". If you have an OpenAlex API key, also set `MATERIALSCOPE_OPENALEX_API_KEY` for higher rate limits.
+
+**3. Full reference libraries (optional).** The built-in seed data works without any setup. To build full catalogs from the open providers:
+
+1. `pip install -e .` already installed the ingest libraries (`pymatgen`, `mp-api`, `pyreadr`).
+2. For Materials Project, create a free account at [materialsproject.org](https://materialsproject.org), copy the API key from your dashboard, and set it as `MP_API_KEY`.
+3. Ingest the providers you want. For example:
+
+   ```bash
+   python tools/ingest_rruff.py --download-defaults --download-dir build/rruff_downloads
+   python tools/ingest_jarvis.py --download --download-dir build/jarvis_downloads
+   python tools/ingest_materials_project.py --all --cache-jsonl build/mp_all.jsonl --workers 4
+   ```
+
+   The commands for COD, Open Specy and ROD are in [docs/reference_library_ingest.md](docs/reference_library_ingest.md).
+4. Publish the ingested packages as the catalog the app searches:
+
+   ```bash
+   python tools/publish_hosted_library.py --clean
+   ```
+
+   The catalog is written to `build/reference_library_hosted/`. Set `MATERIALSCOPE_LIBRARY_HOSTED_ROOT` to store it somewhere else.
+5. Keep `MATERIALSCOPE_LIBRARY_DEV_CLOUD_AUTH=1` in `.env` so the local server can authorize library searches.
+
+**4. AI report drafting (optional, paid).** Create an API key in the [Anthropic Console](https://console.anthropic.com). Then set `MATERIALSCOPE_LLM_ENABLED=1` and `ANTHROPIC_API_KEY`. You can also set `MATERIALSCOPE_LLM_MONTHLY_BUDGET_USD` to cap monthly spend.
+
+**5. Restart and check.** Stop the server with `Ctrl+C` and run `python -m dash_app.server` again. Variables are read only at startup. The terminal prints `[library-env]` lines describing the library configuration.
+
 ## Development and tests
 
 Install the development dependencies:
@@ -70,9 +120,9 @@ python -m pytest tests/e2e -q
 ## Data and optional services
 
 - **Project archives:** in local mode, workspaces live in memory and local autosave journals. Download a `.axisbench` archive from the Project page before shutting down or moving machines, and keep original instrument files separately.
-- **Reference libraries:** AxisBench works out of the box with its built-in sample/seed data and supports full local or self-hosted catalogs built from open providers (COD, Materials Project, JARVIS-DFT, Open Specy, ROD, RRUFF). See [docs/reference_library_ingest.md](docs/reference_library_ingest.md).
+- **Reference libraries:** AxisBench works out of the box with its built-in sample/seed data and supports full local catalogs built from open providers (COD, Materials Project, JARVIS-DFT, Open Specy, ROD, RRUFF). See [docs/reference_library_ingest.md](docs/reference_library_ingest.md).
 - **Optional API token:** pass `--token "YOUR_PRIVATE_TOKEN"` to `python -m dash_app.server` to require a token on API routes (`/health` stays unauthenticated).
-- **Optional LLM report drafting:** reports are deterministic by default and require no LLM. To enable grounded Results and Discussion drafting, set `MATERIALSCOPE_LLM_ENABLED=1` and provide your own Anthropic key (`MATERIALSCOPE_LLM_API_KEY`). You can also set `MATERIALSCOPE_LLM_MONTHLY_BUDGET_USD` as an operator spend cap.
+- **Optional LLM report drafting:** reports are deterministic by default and require no LLM. To enable grounded Results and Discussion drafting, set `MATERIALSCOPE_LLM_ENABLED=1` and provide your own Anthropic key (`ANTHROPIC_API_KEY`). You can also set `MATERIALSCOPE_LLM_MONTHLY_BUDGET_USD` as an operator spend cap.
 - **Optional OpenAlex API key:** set `MATERIALSCOPE_OPENALEX_API_KEY` before starting the server if you want higher OpenAlex rate limits for literature lookup. It is the only OpenAlex key AxisBench uses.
 - **Compatibility identifiers:** environment variables (`MATERIALSCOPE_*`, `THERMOANALYZER_*`), local storage filenames (`materialscope_users.db`, `~/.materialscope`), and legacy archive extensions remain unchanged for backward compatibility.
 
