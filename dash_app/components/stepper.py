@@ -12,7 +12,7 @@ def stepper_indicator(
     steps: list[dict[str, str]],
     active_step: int,
     completed_steps: set[int] | None = None,
-) -> html.Div:
+) -> html.Ol:
     """Render a horizontal step indicator.
 
     Parameters
@@ -24,30 +24,20 @@ def stepper_indicator(
     completed_steps : set of int, optional
         Zero-based indices of completed steps.
     """
-    completed_steps = completed_steps or set()
+    if completed_steps is None:
+        completed_steps = set(range(active_step))
     items: list[Any] = []
     for i, step in enumerate(steps):
-        if i in completed_steps:
-            variant = "success"
-            icon = "bi-check-circle-fill"
-        elif i == active_step:
-            variant = "primary"
-            icon = "bi-circle-fill"
-        else:
-            variant = "secondary"
-            icon = "bi-circle"
+        state = "current" if i == active_step else "done" if i in completed_steps else "next"
         items.append(
-            html.Div(
-                [
-                    html.I(className=f"bi {icon} me-1 text-{variant}"),
-                    html.Span(step["label"], className=f"fw-{('bold' if i == active_step else 'normal')}"),
-                ],
-                className="d-flex align-items-center me-3",
+            html.Li(
+                html.Span(step["label"]),
+                className=f"stepper-{state}",
+                title=step["description"],
+                **{"aria-current": "step" if i == active_step else "false"},
             )
         )
-        if i < len(steps) - 1:
-            items.append(html.I(className="bi bi-chevron-right me-3 text-muted"))
-    return html.Div(items, className="d-flex align-items-center flex-wrap mb-3 stepper-bar")
+    return html.Ol(items, className="stepper-bar")
 
 
 def step_container(step_id: str, content: list[Any], visible: bool = True) -> html.Div:

@@ -1,56 +1,55 @@
-"""Shared Dash figure-capture wiring across stable modality pages."""
+"""A redraw or a late response for another run must not replace a report figure."""
 
 from __future__ import annotations
 
-import importlib
+from contextlib import nullcontext
 
 import pytest
-from dash import html
+from fastapi.testclient import TestClient
+
+from dash_app import api_client
+from dash_app.components.run_examples import add_example, example_figure
+from dash_app.server import create_combined_app
 
 
-@pytest.fixture(autouse=True)
-def _ensure_dash_app():
-    """Create a minimal Dash app so dash.register_page() works."""
-    import dash
+@pytest.mark.parametrize("technique", ["DSC", "TGA", "FTIR", "RAMAN", "XRD"])
+def test_report_capture_requires_a_new_matching_result(monkeypatch, technique):
+    # Dispatch through Dash for real trigger metadata, including the race where
+    # the active dataset changes between analysis and figure delivery.
+    client = TestClient(create_combined_app())
+    client.get("/app/_dash-layout").raise_for_status()
+    monkeypatch.setattr(api_client, "_client", lambda: nullcontext(client))
+    project = api_client.workspace_new()["project_id"]
+    key = add_example(project, technique, "A")["key"]
+    result = api_client.analysis_run(project, key, technique)["result_id"]
+    label = f"{technique} Analysis - {key}"
+    slug = technique.lower()
 
-    try:
-        dash.get_app()
-    except Exception:
-        app = dash.Dash(
-            __name__,
-            use_pages=True,
-            pages_folder="",
-            suppress_callback_exceptions=True,
-        )
-        app.layout = html.Div(dash.page_container)
-    yield
+    def dispatch(variant, selected, *, new_run):
+        fig, _ = example_figure(technique, variant, "light", "en")
+        graph = {"props": {"figure": fig.to_plotly_json()}}
+        changed = [f"{slug}-result-figure.children"]
+        if new_run:
+            changed.append(f"{slug}-new-result-id.data")
+        return client.post("/app/_dash-update-component", json={
+            "output": f"{slug}-figure-captured.data",
+            "outputs": {"id": f"{slug}-figure-captured", "property": "data"},
+            "inputs": [
+                {"id": f"{slug}-new-result-id", "property": "data", "value": result},
+                {"id": f"{slug}-result-figure", "property": "children", "value": graph},
+            ],
+            "state": [
+                {"id": f"{slug}-latest-result-id", "property": "data", "value": selected},
+                {"id": "project-id", "property": "data", "value": project},
+            ],
+            "changedPropIds": changed,
+        })
 
+    initial = api_client.fetch_result_figure_png(project, result, label)
+    assert dispatch("A", result, new_run=True).status_code == 200
+    saved = api_client.fetch_result_figure_png(project, result, label)
+    assert saved.startswith(b"\x89PNG\r\n\x1a\n") and saved != initial
 
-_MODALITY_PAGES = [
-    ("dash_app.pages.dsc", "dsc-figure-captured", "capture_dsc_figure", "DSC"),
-    ("dash_app.pages.tga", "tga-figure-captured", "capture_tga_figure", "TGA"),
-    ("dash_app.pages.ftir", "ftir-figure-captured", "capture_ftir_figure", "FTIR"),
-    ("dash_app.pages.raman", "raman-figure-captured", "capture_raman_figure", "RAMAN"),
-    ("dash_app.pages.xrd", "xrd-figure-captured", "capture_xrd_figure", "XRD"),
-]
-
-
-@pytest.mark.parametrize("module_name,_store_id,callback_name,analysis_type", _MODALITY_PAGES)
-def test_capture_callback_delegates_to_shared_helper(monkeypatch, module_name, _store_id, callback_name, analysis_type):
-    mod = importlib.import_module(module_name)
-
-    captured_kwargs: dict = {}
-
-    def _fake_capture(**kwargs):
-        captured_kwargs.update(kwargs)
-        return {"result_id": kwargs["result_id"], "status": "ok"}
-
-    monkeypatch.setattr(mod, "capture_result_figure_from_layout", _fake_capture)
-
-    callback_fn = getattr(mod, callback_name)
-    output = callback_fn("result-1", "project-1", [{"props": {"children": []}}], {})
-
-    assert output == {"result_id": "result-1", "status": "ok"}
-    assert captured_kwargs["result_id"] == "result-1"
-    assert captured_kwargs["project_id"] == "project-1"
-    assert captured_kwargs["analysis_type"] == analysis_type
+    assert dispatch("B", result, new_run=False).status_code == 204
+    assert dispatch("B", "other-run", new_run=True).status_code == 204
+    assert api_client.fetch_result_figure_png(project, result, label) == saved

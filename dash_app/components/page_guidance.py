@@ -38,8 +38,8 @@ def page_intro(page: str, *, locale: str | None = None) -> html.Details:
     """Plain-language "what is this page for" card shown under a page header.
 
     Copy lives under ``dash.page_intro.<page>.*``: ``what`` (one paragraph),
-    ``step1``..``step3`` and an optional ``note``. Open by default so a first-time
-    visitor reads it; a returning user can fold it away.
+    ``step1``..``step3`` and an optional ``note``. Keep the first action in
+    view and let the user expand the guide in place.
     """
     loc = normalize_ui_locale(locale)
     prefix = f"dash.page_intro.{page}"
@@ -54,7 +54,7 @@ def page_intro(page: str, *, locale: str | None = None) -> html.Details:
     note = translate_ui(loc, note_key)
     if note != note_key:
         children.append(html.P(note, className="ta-page-intro-note"))
-    return html.Details(children, open=True, className="ta-page-intro", id=f"page-intro-{page}")
+    return html.Details(children, className="ta-page-intro", id=f"page-intro-{page}")
 
 
 def typical_workflow_block(

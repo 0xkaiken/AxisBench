@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from typing import Any, Iterable
 
 import plotly.graph_objects as go
@@ -116,11 +117,15 @@ def text_width(text: str, size: float) -> float:
     """Conservative pixel width of ``text`` in a proportional sans font."""
     width = 0.0
     for ch in str(text):
-        if ch in " .,:;'|!il":
+        if ch in "W@%" or (not ch.isascii() and unicodedata.east_asian_width(ch) in ("W", "F")):
+            width += 1.0
+        elif ch in "Mm":
+            width += 0.90
+        elif ch in " .,:;'|!il":
             width += 0.30
         elif ch in "°()[]-":
             width += 0.40
-        elif ch.isupper() or ch in "mwMW%":
+        elif ch.isupper() or ch == "w":
             width += 0.70
         elif ch.isdigit():
             width += 0.66  # Host Grotesk figures are wide
@@ -705,7 +710,7 @@ def _place_legend(
             orientation="h",
             borderwidth=0,
             bgcolor="rgba(0,0,0,0)",
-            xref="paper",
+            xref="container",
             yref="container",
             x=0.5,
             xanchor="center",
@@ -865,7 +870,8 @@ def _clamp_trace_styles(fig: go.Figure) -> None:
     for trace in fig.data:
         line = getattr(trace, "line", None)
         width = _finite(getattr(line, "width", None)) if line is not None else None
-        if width is not None:
+        # Zero is intentional for boundary traces that only define a filled band.
+        if width is not None and width > 0:
             trace.line.width = max(0.8, min(width, 2.2))
 
 
@@ -945,7 +951,9 @@ def _apply_style(fig: go.Figure, theme: str) -> None:
             y=1,
             yref="container",
             yanchor="top",
-            pad=dict(t=12, l=16),
+            # Plotly moves the first line up when a subtitle is present,
+            # including when it draws an off-screen copy for export.
+            pad=dict(t=20 if _title_lines(fig) > 1 else 12, l=16),
             font=dict(size=TITLE_FONT_SIZE, color=s["ink"], family=FONT_FAMILY),
         ),
         dragmode="zoom",
@@ -998,7 +1006,7 @@ def harmonize_result_figure(
 
     # First pass for the band height: guide rows depend on the x mapping only.
     title_lines = _title_lines(fig)
-    # The zone also holds the plot studio toolbar, so it never collapses below one row.
+    # Reserve the title band independently of the browser's toolbar.
     title_h = max(40, 16 + 20 * title_lines)
     plot_w = view_w - _MARGIN_L - _MARGIN_R
     guide_rows = 0
@@ -1072,13 +1080,56 @@ def export_size(fig: go.Figure) -> tuple[int, int]:
     return DEFAULT_VIEW_WIDTH, DEFAULT_VIEW_HEIGHT
 
 
+def _fit_report_title(fig: go.Figure, width: int) -> go.Figure:
+    """Kaleido draws the Plotly title, not the browser's wrapping HTML caption."""
+    meta = fig.layout.meta
+    layout = meta.get("ms_layout") if isinstance(meta, dict) else None
+    title = fig.layout.title
+    if not isinstance(layout, dict) or not title.text:
+        return fig
+
+    size = title.font.size or TITLE_FONT_SIZE
+    limit = width - (title.pad.l or 0) - (title.pad.r or 0) - 12
+    original = re.split(r"<br\s*/?>", title.text, flags=re.I)
+    rows = []
+    for line in original:
+        # Preserve the styled subtitle and chemical subscripts. Break between
+        # filename components when possible, never inside a tag or entity.
+        sub = re.search(r"font-size:\s*(\d{1,3})px", line)
+        line_size = int(sub[1]) if sub else size
+        if text_width(_strip_markup(line), line_size) <= limit:
+            rows.append(line)
+            continue
+        row, split = "", 0
+        for part in re.findall(r"<[^>]+>|&[#\w]+;|.", line, flags=re.S):
+            while row and not part.startswith("<") and text_width(_strip_markup(row + part), line_size) > limit:
+                cut = split if split > len(row) // 2 else len(row)
+                rows.append(row[:cut])
+                row, split = row[cut:], 0
+            row += part
+            if part in (" ", "_", "-"):
+                split = len(row)
+        rows.append(row)
+
+    if len(rows) == len(original):
+        return fig
+    rendered = go.Figure(fig)
+    rendered.layout.title.text = "<br>".join(rows)
+    rendered.layout.title.pad.t = max(title.pad.t or 0, math.ceil(1.25 * size))
+    # Only expand the title band. Keep the guide rows and the studio's edits.
+    title_h = math.ceil(16 + len(rows) * 1.3 * size)
+    rendered.layout.margin.t = (fig.layout.margin.t or 0) + max(0, title_h - (layout.get("title_h") or 40))
+    rendered.layout.meta["ms_layout"]["title_h"] = title_h
+    return rendered
+
+
 def prepare_for_export(fig: go.Figure) -> tuple[go.Figure, int, int]:
     """Re-run the label pass for figures the browser never laid out, return render size."""
     width, height = export_size(fig)
     meta = getattr(fig.layout, "meta", None)
     if not (isinstance(meta, dict) and meta.get("ms_view")):
         harmonize_result_figure(fig, width=width, height=height)
-    return fig, width, height
+    return _fit_report_title(fig, width), width, height
 
 
 __all__: Iterable[str] = (

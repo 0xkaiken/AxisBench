@@ -26,7 +26,8 @@ from typing import Any, Mapping
 import numpy as np
 
 from core.batch_runner import infer_spectral_signal_context
-from core.modalities import analysis_state_key
+from core.modalities import analysis_state_key, get_modality
+from core.signal_comparison import Curve, pick_best_series, strictly_monotone
 from core.units_dimensional import (
     RAW_POWER_TO_WORKING,
     UnitClass,
@@ -434,6 +435,64 @@ def resolve_analysis_state(
         peaks=peaks,
         diagnostics=dict(diagnostics),
         processing=dict(processing),
+    )
+
+
+def comparison_curve(state: Mapping[str, Any], analysis_type: str, key: str, mode: str) -> Curve:
+    """Pair each signal with its own axis and units, even after a saved conversion."""
+    dataset = state["datasets"][key]
+    modality = get_modality(analysis_type)
+    if not modality or not modality.adapter.is_dataset_eligible(dataset.data_type):
+        raise ValueError("Run is not eligible for this analysis type.")
+    meta = dataset.metadata or {}
+    native_x = np.asarray(dataset.data["temperature"], dtype=float)
+    native_y = np.asarray(dataset.data["signal"], dtype=float)
+    issue = None
+    if str(dataset.data_type).upper() != analysis_type:
+        issue = "technique"
+    elif not np.isfinite(native_x).all() or not np.isfinite(native_y).all():
+        issue = "samples"
+    elif not strictly_monotone(native_x):
+        # A saved pipeline may already have sorted or deduplicated a multi-pass scan.
+        issue = "axis"
+    elif analysis_type in {"DSC", "DTA", "TGA"} and (
+        meta.get("temperature_scale_review_required")
+        or (meta.get("temperature_unit_source") == "defaulted_celsius" and not meta.get("temperature_scale_confirmed"))
+    ):
+        issue = "scale"
+    elif analysis_type == "XRD" and meta.get("xrd_axis_mapping_review_required"):
+        issue = "role"
+
+    basis = "raw"
+    if mode == "best" and analysis_state_key(analysis_type, key) in state:
+        saved = resolve_analysis_state(state, analysis_type, key)
+        picked = pick_best_series({"temperature": saved.axis, **saved.series})
+        if picked and picked[2] != "raw":
+            x, y, basis = picked
+            descriptor = saved.bases[basis]
+            x_unit, axis_role = saved.axis_unit, saved.axis_role
+            y_unit, signal_role = descriptor.signal_unit, descriptor.signal_role
+            if saved.diagnostics.get("inverted_for_transmittance"):
+                signal_role = "inverted_transmittance"
+            elif analysis_type == "RAMAN" and signal_role in (None, "", "unknown"):
+                signal_role = "intensity"
+    if basis == "raw":
+        # The analysis resolver sorts its raw basis. Overlay the actual imported
+        # samples in acquisition order instead, including repeated positions.
+        x, y = _to_list(native_x), _to_list(native_y)
+        x_unit = dataset.units.get("temperature")
+        y_unit, signal_role, _ = _raw_signal_semantics(dataset, analysis_type)
+        if analysis_type == "XRD":
+            axis_role = meta.get("xrd_axis_role", "two_theta")
+        elif analysis_type in {"FTIR", "RAMAN"}:
+            axis_role = meta.get("spectral_axis_role")
+        else:
+            axis_role = "temperature"
+
+    return Curve(
+        key, analysis_type, x, y, x_unit or "", y_unit or "", axis_role or "", signal_role or "",
+        basis=basis, convention=dataset.signal_convention, issue=issue,
+        wavelength=meta.get("xrd_wavelength_angstrom") if analysis_type == "XRD" else None,
     )
 
 

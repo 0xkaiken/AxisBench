@@ -205,6 +205,14 @@ def result_recipe(project_id: str, result_id: str) -> dict[str, Any]:
         return r.json()
 
 
+def result_verify(project_id: str, result_id: str) -> dict[str, Any]:
+    """Verify the saved run without creating a new one or querying cloud libraries."""
+    with _client() as c:
+        r = c.post(f"/workspace/{project_id}/results/{result_id}/verify")
+        _raise_with_detail(r)
+        return r.json()
+
+
 def result_replay(
     project_id: str,
     result_id: str,
@@ -599,6 +607,16 @@ def compare_workspace(project_id: str) -> dict[str, Any]:
         return r.json()
 
 
+def compare_curves(project_id: str, analysis_type: str, keys: list[str], mode: str) -> list[dict[str, Any]]:
+    with _client() as c:
+        r = c.post(
+            f"/workspace/{project_id}/compare/curves",
+            json={"analysis_type": analysis_type, "dataset_keys": keys, "signal_mode": mode},
+        )
+        _raise_with_detail(r)
+        return r.json()
+
+
 def workspace_batch_run(
     project_id: str,
     *,
@@ -624,6 +642,7 @@ def update_compare_workspace(
     analysis_type: str | None = None,
     selected_datasets: list[str] | None = None,
     notes: str | None = None,
+    options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {}
     if analysis_type is not None:
@@ -632,6 +651,8 @@ def update_compare_workspace(
         payload["selected_datasets"] = selected_datasets
     if notes is not None:
         payload["notes"] = notes
+    if options is not None:
+        payload["options"] = options
     with _client() as c:
         r = c.put(f"/workspace/{project_id}/compare", json=payload)
         _raise_with_detail(r)

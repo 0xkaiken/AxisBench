@@ -28,7 +28,8 @@ from core.processing_schema import (
     update_tga_unit_context,
 )
 from core.provenance import build_calibration_reference_context, build_result_provenance
-from core.recipe import build_result_recipe, dataset_content_identity
+from core.recipe import build_result_recipe, dataset_content_identity, reference_snapshot
+from core.recipe_steps import method_inputs
 from core.reference_library import get_reference_library_manager
 from core.sign_convention import (
     CANONICAL_METHOD_CONTEXT_ID,
@@ -274,6 +275,7 @@ def execute_batch_template(
     batch_run_id: str | None = None,
     unit_mode: str | None = None,
     strict_replay: bool = False,
+    local_only: bool = False,
 ) -> dict[str, Any]:
     """Execute one batch template against one dataset without UI dependencies.
 
@@ -347,6 +349,7 @@ def execute_batch_template(
         )
     elif normalized_type in {"FTIR", "RAMAN"}:
         outcome = _execute_spectral_batch(
+            local_only=local_only,
             dataset_key=dataset_key,
             dataset=dataset,
             analysis_type=normalized_type,
@@ -358,6 +361,7 @@ def execute_batch_template(
         )
     elif normalized_type == "XRD":
         outcome = _execute_xrd_batch(
+            local_only=local_only,
             dataset_key=dataset_key,
             dataset=dataset,
             processing=processing,
@@ -416,6 +420,13 @@ def _stamp_result_recipe(
         declared_method_context=method_context,
         app_version=app_version,
     )
+    if library := reference_snapshot(record):
+        record["recipe"]["reference_library"] = library
+    # A wavelength, for example, can be either a user setting or an observed
+    # value. Field names alone cannot distinguish them on the next run.
+    declared = record["recipe"]["parameters"]["method_context"]
+    processing["declared_method_context"] = copy.deepcopy(declared)
+    record["processing"]["declared_method_context"] = copy.deepcopy(declared)
 
 
 # (point-count key, physical-width key) pairs per processing section.  A
@@ -438,8 +449,17 @@ def _build_processing_payload(
     runner_label: str = "compare_workspace",
 ) -> dict[str, Any]:
     template_label = _workflow_template_label(analysis_type, workflow_template_id)
+    inputs = dict(existing_processing or {})
+    if isinstance(inputs.get("declared_method_context"), Mapping):
+        # Consume only inputs. Normalizing the whole previous result would
+        # pull back execution diagnostics via the top-level TGA aliases.
+        inputs = method_inputs({
+            "signal_pipeline": inputs.get("signal_pipeline"),
+            "analysis_steps": inputs.get("analysis_steps"),
+            "method_context": inputs["declared_method_context"],
+        })
     processing = ensure_processing_payload(
-        dict(existing_processing or {}),
+        inputs,
         analysis_type=analysis_type,
         workflow_template=workflow_template_id,
         workflow_template_label=template_label,
@@ -453,7 +473,17 @@ def _build_processing_payload(
                 for point_key, physical_key in _PHYSICAL_WINDOW_PAIRS.get(section_name, ()):
                     if point_key in override and physical_key not in override:
                         merged_values.pop(physical_key, None)
+                if section_name == "smoothing" and override.get("method") == "gaussian":
+                    # The TGA template's window is not a Gaussian width.
+                    # Keep the point settings used for its separate DTG filter.
+                    merged_values.pop("window_celsius", None)
                 merged_values.update(copy.deepcopy(dict(override)))
+            # Resolve partial interactive choices once, never during replay.
+            if section_name == "smoothing":
+                if merged_values.get("method") in {"savgol", "savitzky_golay"}:
+                    merged_values.setdefault("polyorder", 3)
+                elif merged_values.get("method") == "gaussian" and not merged_values.get("sigma_celsius"):
+                    merged_values.setdefault("sigma", 2.0)
             if section_name == "method_context":
                 processing = update_method_context(processing, merged_values, analysis_type=analysis_type)
             else:
@@ -1924,6 +1954,7 @@ def spectral_prerank_shortlist(
 
 def _execute_spectral_batch(
     *,
+    local_only: bool,
     dataset_key: str,
     dataset,
     analysis_type: str,
@@ -2082,7 +2113,7 @@ def _execute_spectral_batch(
 
     manager = get_reference_library_manager()
     library_context = manager.library_context(analysis_type)
-    cloud_client = get_library_cloud_client()
+    cloud_client = None if local_only else get_library_cloud_client()
     cloud_payload: Mapping[str, Any] | None = None
     ranked_matches: list[dict[str, Any]] = []
     references: list[dict[str, Any]] = []
@@ -2092,7 +2123,7 @@ def _execute_spectral_batch(
     library_provider_scope: list[str] = []
     library_offline_limited_mode = True
 
-    if cloud_client.configured:
+    if cloud_client is not None and cloud_client.configured:
         cloud_candidate_payload = cloud_client.search(
             analysis_type=analysis_type,
             payload={
@@ -4392,6 +4423,7 @@ def _build_xrd_top_candidate_summary(
 
 def _execute_xrd_batch(
     *,
+    local_only: bool,
     dataset_key: str,
     dataset,
     processing: dict[str, Any],
@@ -4484,7 +4516,7 @@ def _execute_xrd_batch(
     matching_blocked_reason = ""
     if observed_space == "two_theta" and wavelength_angstrom is None:
         matching_blocked_reason = "xrd_two_theta_matching_requires_observed_wavelength"
-    cloud_client = get_library_cloud_client()
+    cloud_client = None if local_only else get_library_cloud_client()
     cloud_payload: Mapping[str, Any] | None = None
     references: list[dict[str, Any]] = []
     ranked_matches: list[dict[str, Any]] = []
@@ -4500,7 +4532,7 @@ def _execute_xrd_batch(
     cloud_coverage_warning_message = ""
     cloud_search_error = ""
 
-    if cloud_client.configured and not matching_blocked_reason:
+    if cloud_client is not None and cloud_client.configured and not matching_blocked_reason:
         cloud_candidate_payload = cloud_client.search(
             analysis_type="XRD",
             payload={
@@ -4775,7 +4807,11 @@ def _execute_xrd_batch(
     processing = update_processing_step(processing, "axis_normalization", resolved_axis_normalization, analysis_type="XRD")
     processing = update_processing_step(processing, "smoothing", smoothing, analysis_type="XRD")
     processing = update_processing_step(processing, "baseline", baseline, analysis_type="XRD")
-    processing = update_processing_step(processing, "peak_detection", resolved_peak_detection, analysis_type="XRD")
+    # Keep the requested angular separation alongside this scan's point
+    # count. A later scan may have a different angular increment.
+    processing = update_processing_step(
+        processing, "peak_detection", {**peak_detection, **resolved_peak_detection}, analysis_type="XRD",
+    )
     processing = update_processing_step(
         processing,
         "scherrer",

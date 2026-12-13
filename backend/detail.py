@@ -8,7 +8,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.models import CompareWorkspacePayload
+from backend.models import CompareOptions, CompareWorkspacePayload
 from backend.workspace import summarize_dataset, summarize_result
 from core.modalities import get_modality, stable_analysis_types
 from core.result_serialization import split_valid_results
@@ -146,9 +146,16 @@ def normalize_compare_workspace(state: dict[str, Any]) -> CompareWorkspacePayloa
         analysis_type=analysis_type,
         selected_datasets=list(raw.get("selected_datasets") or []),
     )
+    try:
+        options = CompareOptions.model_validate(raw.get("options") or {})
+    except ValueError:
+        options = CompareOptions()
+    if options.reference_key not in selected_datasets:
+        options.reference_key = selected_datasets[0] if selected_datasets else None
     return CompareWorkspacePayload(
         analysis_type=analysis_type,
         selected_datasets=selected_datasets,
+        options=options,
         notes=str(raw.get("notes") or ""),
         figure_key=raw.get("figure_key"),
         saved_at=raw.get("saved_at"),
@@ -168,6 +175,7 @@ def update_compare_workspace(
     analysis_type: str | None,
     selected_datasets: list[str] | None,
     notes: str | None,
+    options: CompareOptions | None = None,
 ) -> CompareWorkspacePayload:
     workspace = state.setdefault("comparison_workspace", {})
     stable_types = stable_analysis_types()
@@ -199,6 +207,14 @@ def update_compare_workspace(
 
     if notes is not None:
         workspace["notes"] = str(notes)
+    if options is not None:
+        if options.reference_key and options.reference_key not in workspace["selected_datasets"]:
+            raise ValueError("The reference must be a selected run.")
+        if options.lower is not None and options.upper is not None and options.lower >= options.upper:
+            raise ValueError("The lower limit must be less than the upper limit.")
+        workspace["options"] = options.model_dump()
+    elif existing_analysis != normalized_analysis:
+        workspace.pop("options", None)
 
     workspace["saved_at"] = datetime.now().isoformat(timespec="seconds")
     payload = normalize_compare_workspace(state)

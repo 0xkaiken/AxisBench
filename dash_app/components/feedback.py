@@ -1,6 +1,6 @@
 """Feedback button on every page and the form it opens.
 
-A floating button opens a modal where the user picks a category, describes
+A header button opens a modal where the user picks a category, describes
 what happened and may attach screenshots, from a file picker or pasted from
 the clipboard (``assets/feedback_paste.js``). Attachments are checked here
 with the same rules the backend applies, so a bad file is refused when it is
@@ -52,6 +52,7 @@ def feedback_components() -> list:
             className="feedback-fab",
             title=t("en", "feedback.open_title"),
             n_clicks=0,
+            **{"aria-haspopup": "dialog", "aria-labelledby": "feedback-open-label"},
         ),
         dbc.Modal(
             id="feedback-modal",

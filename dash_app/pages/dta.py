@@ -36,8 +36,6 @@ from dash_app.components.analysis_page import (
     analysis_page_stores,
     register_result_figure_from_layout_children,
     dataset_selection_card,
-    dataset_selector_block,
-    eligible_datasets,
     empty_result_msg,
     execute_card,
     interpret_run_result,
@@ -46,9 +44,11 @@ from dash_app.components.analysis_page import (
     processing_details_section,
     resolve_sample_name,
     result_placeholder_card,
+    run_progress_running,
     workflow_template_card,
 )
-from dash_app.components.chrome import page_header
+from dash_app.components.analysis_selection import analysis_result_column, register_analysis_selection
+from dash_app.components.chrome import PageLabels, page_header
 from dash_app.components.page_guidance import page_intro
 from dash_app.components.data_preview import dataset_table
 from dash_app.components.figure_artifacts import (
@@ -90,6 +90,7 @@ from dash_app.theme import apply_figure_theme, normalize_ui_theme
 from utils.i18n import normalize_ui_locale, translate_ui
 
 dash.register_page(__name__, path="/dta", title="DTA Analysis - AxisBench")
+_labels = PageLabels()
 
 _DTA_TEMPLATE_IDS = ["dta.general", "dta.thermal_events"]
 _DTA_ELIGIBLE_TYPES = {"DTA", "UNKNOWN"}
@@ -1269,7 +1270,7 @@ def _dta_result_section(child: Any, *, role: str = "support") -> html.Div:
 
 
 layout = html.Div(
-    analysis_page_stores("dta-refresh", "dta-latest-result-id")
+    analysis_page_stores("dta")
     + _processing_draft_stores()
     + [
         html.Div(id="dta-hero-slot"),
@@ -1279,7 +1280,8 @@ layout = html.Div(
                     [_dta_left_column_tabs()],
                     md=4,
                 ),
-                dbc.Col(
+                analysis_result_column(
+                    "dta",
                     [
                         _dta_result_section(result_placeholder_card("dta-result-dataset-summary"), role="context"),
                         _dta_result_section(result_placeholder_card("dta-result-metrics"), role="context"),
@@ -1291,8 +1293,6 @@ layout = html.Div(
                         _dta_result_section(result_placeholder_card("dta-result-processing"), role="support"),
                         _dta_result_section(_literature_compare_card(), role="secondary"),
                     ],
-                    md=8,
-                    className="ms-results-surface",
                 ),
             ]
         ),
@@ -1340,11 +1340,11 @@ def render_dta_locale_chrome(locale_data, template_id):
     )
 
 
-@callback(
+@_labels.section(
     Output("dta-tab-setup-shell", "label"),
     Output("dta-tab-processing-shell", "label"),
     Output("dta-tab-run-shell", "label"),
-    Input("ui-locale", "data"),
+    Output("dta-run-status-running-label", "children"),
 )
 def render_dta_tab_chrome(locale_data):
     """Localize the three DTA stepwise tab labels (Phase 3a).
@@ -1357,13 +1357,13 @@ def render_dta_tab_chrome(locale_data):
         translate_ui(loc, "dash.analysis.dta.tab.setup"),
         translate_ui(loc, "dash.analysis.dta.tab.processing"),
         translate_ui(loc, "dash.analysis.dta.tab.run"),
+        translate_ui(loc, "dash.analysis.thermal_progress"),
     )
 
 
-@callback(
+@_labels.section(
     Output("dta-workflow-guide-title", "children"),
     Output("dta-workflow-guide-body", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_workflow_guide_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1385,10 +1385,9 @@ def render_dta_workflow_guide_chrome(locale_data):
     return translate_ui(loc, f"{pfx}.title"), body
 
 
-@callback(
+@_labels.section(
     Output("dta-raw-quality-card-title", "children"),
     Output("dta-raw-quality-card-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_raw_quality_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1433,7 +1432,7 @@ def render_dta_raw_quality_panel(project_id, dataset_key, _refresh, locale_data)
     )
 
 
-@callback(
+@_labels.section(
     Output("dta-preset-card-title", "children"),
     Output("dta-preset-select-label", "children"),
     Output("dta-preset-select", "placeholder"),
@@ -1443,7 +1442,6 @@ def render_dta_raw_quality_panel(project_id, dataset_key, _refresh, locale_data)
     Output("dta-preset-save-name", "placeholder"),
     Output("dta-preset-save-btn", "children"),
     Output("dta-preset-help", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_preset_chrome(locale_data):
     """Localize the DTA preset panel chrome (Phase 3b)."""
@@ -1646,41 +1644,13 @@ def delete_dta_preset(n_clicks, selected_name, refresh_token, locale_data):
     return int(refresh_token or 0) + 1, None, status
 
 
-@callback(
-    Output("dta-dataset-selector-area", "children"),
-    Output("dta-run-btn", "disabled"),
-    Input("project-id", "data"),
-    Input("dta-refresh", "data"),
-    Input("ui-locale", "data"),
-)
-def load_eligible_datasets(project_id, _refresh, locale_data):
-    loc = _loc(locale_data)
-    if not project_id:
-        return html.P(translate_ui(loc, "dash.analysis.workspace_inactive"), className="text-muted"), True
-
-    from dash_app.api_client import workspace_datasets
-
-    try:
-        payload = workspace_datasets(project_id)
-    except Exception as exc:
-        return dbc.Alert(translate_ui(loc, "dash.analysis.error_loading_datasets", error=str(exc)), color="danger"), True
-
-    all_datasets = payload.get("datasets", [])
-    return dataset_selector_block(
-        selector_id="dta-dataset-select",
-        empty_msg=translate_ui(loc, "dash.analysis.dta.empty_import"),
-        eligible=eligible_datasets(all_datasets, _DTA_ELIGIBLE_TYPES),
-        all_datasets=all_datasets,
-        eligible_types=_DTA_ELIGIBLE_TYPES,
-        active_dataset=payload.get("active_dataset"),
-        locale_data=locale_data,
-    )
+register_analysis_selection("DTA", _DTA_ELIGIBLE_TYPES)
 
 
 @callback(
     Output("dta-run-status", "children"),
     Output("dta-refresh", "data", allow_duplicate=True),
-    Output("dta-latest-result-id", "data", allow_duplicate=True),
+    Output("dta-new-result-id", "data"),
     Output("workspace-refresh", "data", allow_duplicate=True),
     Input("dta-run-btn", "n_clicks"),
     State("project-id", "data"),
@@ -1691,6 +1661,7 @@ def load_eligible_datasets(project_id, _refresh, locale_data):
     State("ui-locale", "data"),
     State("dta-processing-draft", "data"),
     prevent_initial_call=True,
+    running=run_progress_running("dta-run-status", "dta-run-btn"),
 )
 def run_dta_analysis(
     n_clicks,
@@ -1845,16 +1816,15 @@ def display_result(result_id, _refresh, ui_theme, locale_data, project_id):
 
     method_context = processing.get("method_context", {})
     na = translate_ui(loc, "dash.analysis.na")
-    proc_inner = processing_details_section(
+    proc_view = processing_details_section(
         processing,
+        recipe=detail.get("recipe"),
+        result_id=result_id,
         extra_lines=[
-            html.P(translate_ui(loc, "dash.analysis.dta.baseline", detail=processing.get("signal_pipeline", {}).get("baseline", {}))),
-            html.P(translate_ui(loc, "dash.analysis.dta.peak_detection", detail=processing.get("analysis_steps", {}).get("peak_detection", {}))),
             html.P(translate_ui(loc, "dash.analysis.dta.sign_convention", detail=method_context.get("sign_convention_label", na)), className="mb-0"),
         ],
         locale_data=locale_data,
     )
-    proc_view = _wrap_dta_processing_details(proc_inner, processing, loc)
 
     return (
         dataset_summary_panel,
@@ -2079,56 +2049,6 @@ def _build_dta_raw_metadata_panel(metadata: dict | None, loc: str) -> html.Detai
         inner = html.Dl(rows, className="row mb-0", id="dta-raw-metadata-dl")
 
     return _dta_collapsible_section(loc, "dash.analysis.dta.raw_metadata.card_title", inner, open=False)
-
-
-def _build_dta_processing_expansion_blocks(processing: dict, loc: str) -> html.Div:
-    """Per-step JSON snapshots for the expandable processing section (Phase 4)."""
-    sp = processing.get("signal_pipeline") or {}
-    asteps = processing.get("analysis_steps") or {}
-    blocks: list[Any] = []
-    pairs = [
-        ("dash.analysis.dta.processing.block_smoothing", sp.get("smoothing")),
-        ("dash.analysis.dta.processing.block_baseline", sp.get("baseline")),
-        ("dash.analysis.dta.processing.block_peaks", asteps.get("peak_detection")),
-    ]
-    for title_key, data in pairs:
-        if not isinstance(data, dict) or not data:
-            continue
-        blocks.append(
-            html.H6(translate_ui(loc, title_key), className="mt-2 small text-muted mb-1"),
-        )
-        blocks.append(
-            html.Pre(
-                json.dumps(data, indent=2, ensure_ascii=False),
-                className="small ta-code-block p-2 rounded mb-0",
-            )
-        )
-    if not blocks:
-        return html.Div()
-    return html.Div(blocks, className="mt-3 pt-2 border-top")
-
-
-def _wrap_dta_processing_details(inner: html.Div, processing: dict, loc: str) -> html.Div:
-    """Wrap shared processing details + expansion in a ``<details>`` element."""
-    expansion = _build_dta_processing_expansion_blocks(processing, loc)
-    return html.Div(
-        [
-            html.Details(
-                [
-                    html.Summary(
-                        [
-                            html.Span(className="ta-details-chevron"),
-                            html.Span(translate_ui(loc, "dash.analysis.dta.processing.expand_summary"), className="ms-1"),
-                        ],
-                        className="ta-details-summary",
-                    ),
-                    html.Div([inner, expansion], className="ta-details-body mt-2"),
-                ],
-                className="ta-ms-details mb-0",
-                open=False,
-            )
-        ]
-    )
 
 
 def _build_peak_cards(rows: list, loc: str = "en") -> html.Div:
@@ -2575,7 +2495,7 @@ def _smoothing_status_text(draft: dict | None, loc: str) -> str:
     return f"{applied}: {' - '.join(parts)}"
 
 
-@callback(
+@_labels.section(
     Output("dta-smoothing-card-title", "children"),
     Output("dta-smooth-method-label", "children"),
     Output("dta-smooth-window-label", "children"),
@@ -2586,7 +2506,6 @@ def _smoothing_status_text(draft: dict | None, loc: str) -> str:
     Output("dta-smooth-window-hint", "children"),
     Output("dta-smooth-polyorder-hint", "children"),
     Output("dta-smooth-sigma-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_smoothing_chrome(locale_data):
     loc = _loc(locale_data)
@@ -2621,13 +2540,12 @@ def render_dta_smoothing_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dta-processing-history-title", "children"),
     Output("dta-processing-history-hint", "children"),
     Output("dta-undo-btn", "children"),
     Output("dta-redo-btn", "children"),
     Output("dta-reset-btn", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_processing_history_chrome(locale_data):
     loc = _loc(locale_data)
@@ -2815,7 +2733,7 @@ def _peak_status_text(draft: dict | None, loc: str) -> str:
     return f"{applied}: {' - '.join(parts)}"
 
 
-@callback(
+@_labels.section(
     Output("dta-baseline-card-title", "children"),
     Output("dta-baseline-method-label", "children"),
     Output("dta-baseline-lam-label", "children"),
@@ -2830,7 +2748,6 @@ def _peak_status_text(draft: dict | None, loc: str) -> str:
     Output("dta-baseline-poly-order-hint", "children"),
     Output("dta-baseline-max-half-window-hint", "children"),
     Output("dta-baseline-n-anchors-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_baseline_chrome(locale_data):
     loc = _loc(locale_data)
@@ -2875,7 +2792,7 @@ def render_dta_baseline_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dta-peak-card-title", "children"),
     Output("dta-peak-detect-exo", "label"),
     Output("dta-peak-detect-endo", "label"),
@@ -2886,7 +2803,6 @@ def render_dta_baseline_chrome(locale_data):
     Output("dta-peak-detect-endo-hint", "children"),
     Output("dta-peak-prominence-hint", "children"),
     Output("dta-peak-distance-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_peak_chrome(locale_data):
     loc = _loc(locale_data)
@@ -3174,14 +3090,16 @@ def _dta_fetch_figure_preview_data_urls(project_id: str, result_id: str, figure_
     return out
 
 
-@callback(
+@_labels.section(
     Output("dta-figure-save-snapshot-btn", "children"),
     Output("dta-figure-use-report-btn", "children"),
     Output("dta-figure-artifacts-summary", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dta_figure_artifact_button_labels(locale_data):
     return figure_artifact_button_labels(_loc(locale_data))
+
+
+_labels.register()
 
 
 @callback(
@@ -3317,7 +3235,7 @@ def _capture_dta_figure_png(
 
 @callback(
     Output("dta-figure-captured", "data"),
-    Input("dta-latest-result-id", "data"),
+    Input("dta-new-result-id", "data"),
     State("project-id", "data"),
     State("dta-figure-captured", "data"),
     State("ui-theme", "data"),

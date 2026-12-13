@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import io
 
 import numpy as np
 import pandas as pd
@@ -25,9 +26,13 @@ from fastapi.testclient import TestClient
 
 from backend.app import create_app
 from backend.models import DeconvolutionInitialGuess, DeconvolutionRunRequest, KineticsManualPoint, KineticsRunRequest
+from backend.recipe_check import check_recipe
 from backend.store import ProjectStore
 from core.batch_runner import execute_batch_template
-from core.data_io import ThermalDataset, _hash_dataframe
+from core.data_io import ThermalDataset, _hash_dataframe, read_thermal_data
+from core.example_runs import example_run
+from core.modalities import analysis_state_key
+from core.processing_schema import update_method_context, update_processing_step
 from core.recipe import (
     RECIPE_MIGRATIONS,
     RECIPE_SCHEMA_VERSION,
@@ -237,6 +242,30 @@ def test_strict_replay_uses_recorded_params_not_current_defaults(thermal_dataset
     assert replayed["processing"]["signal_pipeline"]["smoothing"]["window_length"] == 25
 
 
+def test_replay_verifies_legacy_windows_rows_without_accepting_a_changed_sample(thermal_dataset):
+    # Captured identities of the same 51-point scan on Unix and Windows.
+    lf = "8593eb1081e9c35de98591a20e0d3152078c317b7d5f209efe941659531113b8"
+    crlf = "70481fc3c88ef22955e749a26c17a8c964d61d05fc7eb0b1d296de1366974ec4"
+    dataset = thermal_dataset.copy()
+    dataset.data = pd.DataFrame({"temperature": range(30, 81), "signal": 0})
+    dataset.data.loc[20, "signal"] = -1
+    recipe = _run_dsc(dataset)["record"]["recipe"]
+    assert recipe["dataset_content_hash"] == lf
+
+    recipe["dataset_content_hash"] = recipe["dataset_identities"][0]["dataset_content_hash"] = crlf
+    dataset.metadata["source_data_hash"] = crlf
+    replayed = replay_result_recipe(recipe=recipe, dataset_key="dsc_a", dataset=dataset)
+    assert replayed["record"]["recipe"]["dataset_content_hash"] == lf
+    replay = replayed["record"]["provenance"]["replay"]
+    assert replay["dataset_content_hash_expected"] == crlf
+    assert replay["dataset_content_hash_actual"] == lf and replay["verified_legacy_crlf"]
+    assert not replay["dataset_identity_mismatch"] and not replay["dataset_mismatch_overridden"]
+
+    dataset.data.loc[20, "signal"] = -2
+    with pytest.raises(RecipeDatasetMismatchError):
+        replay_result_recipe(recipe=recipe, dataset_key="dsc_a", dataset=dataset)
+
+
 def test_replay_missing_recipe_key_fails_loudly(thermal_dataset):
     outcome = _run_dsc(thermal_dataset.copy())
     recipe = outcome["record"]["recipe"]
@@ -265,6 +294,99 @@ def test_replay_missing_parameter_section_fails_loudly(thermal_dataset):
     with pytest.raises(RecipeValidationError, match="bogus_section"):
         replay_result_recipe(recipe=broken3, dataset_key="dsc_a", dataset=thermal_dataset.copy())
 
+    extra = copy.deepcopy(outcome["record"]["recipe"])
+    extra["parameters"]["drift_correction"] = {"temperature_offset": 75}
+    with pytest.raises(RecipeValidationError, match="drift_correction"):
+        replay_result_recipe(recipe=extra, dataset_key="dsc_a", dataset=thermal_dataset.copy())
+
+    for key, invalid in (("workflow_template_id", ["dsc.general"]), ("workflow_template_version", 0)):
+        with pytest.raises(RecipeValidationError, match=key):
+            replay_result_recipe(
+                recipe={**outcome["record"]["recipe"], key: invalid}, dataset_key="dsc_a", dataset=thermal_dataset.copy(),
+            )
+
+    for field in ("method", "polyorder"):
+        incomplete = copy.deepcopy(outcome["record"]["recipe"])
+        del incomplete["parameters"]["signal_pipeline"]["smoothing"][field]
+        with pytest.raises(RecipeValidationError, match=f"smoothing.{field}"):
+            replay_result_recipe(recipe=incomplete, dataset_key="dsc_a", dataset=thermal_dataset.copy())
+
+    # A null section used to be silently discarded by the legacy normalizer.
+    broken["parameters"]["signal_pipeline"]["baseline"] = None
+    with pytest.raises(RecipeValidationError, match="baseline"):
+        replay_result_recipe(recipe=broken, dataset_key="dsc_a", dataset=thermal_dataset.copy())
+
+
+def test_strict_spectral_replay_never_falls_back_to_a_different_smoothing_method():
+    sample = example_run("FTIR")
+    dataset = read_thermal_data(io.BytesIO(sample.csv), data_type="FTIR")
+    saved = execute_batch_template(
+        dataset_key=sample.filename, dataset=dataset, analysis_type="FTIR",
+        workflow_template_id="ftir.general", local_only=True,
+    )
+    # All of these used to save a result, including the misspelled algorithm.
+    for edit in (
+        {"method": "savogl"}, {"method": "gaussian"}, {"window_lenght": 19}, {"window_length": True},
+        {"window_length": -4}, {"window_length": float("inf")},
+    ):
+        recipe = copy.deepcopy(saved["record"]["recipe"])
+        recipe["parameters"]["signal_pipeline"]["smoothing"].update(edit)
+        with pytest.raises(RecipeValidationError, match="smoothing"):
+            replay_result_recipe(recipe=recipe, dataset_key=sample.filename, dataset=dataset, local_only=True)
+
+
+def test_tga_gaussian_replays_the_chosen_width_without_inheriting_the_window(temperature_range, tga_signal):
+    dataset = _make_tga_dataset(temperature_range, tga_signal)
+    runs = []
+    for width in ({"sigma_celsius": 7.5}, {"sigma": 1.5}):
+        run = execute_batch_template(
+            dataset_key="tga", dataset=dataset, analysis_type="TGA", workflow_template_id="tga.general",
+            existing_processing={"smoothing": {"method": "gaussian", **width}},
+        )
+        recipe = run["record"]["recipe"]
+        replay = replay_result_recipe(recipe=recipe, dataset_key="tga", dataset=dataset)
+        np.testing.assert_array_equal(replay["state"]["smoothed"], run["state"]["smoothed"])
+        runs.append(run["state"]["smoothed"])
+        del recipe["parameters"]["signal_pipeline"]["smoothing"][next(iter(width))]
+        with pytest.raises(RecipeValidationError, match="sigma"):
+            replay_result_recipe(recipe=recipe, dataset_key="tga", dataset=dataset)
+    assert not np.allclose(*runs)
+
+
+def test_replay_does_not_silently_replace_a_missing_or_misspelled_tga_unit_mode(temperature_range, tga_signal):
+    dataset = _make_tga_dataset(temperature_range, tga_signal)
+    run = execute_batch_template(
+        dataset_key="tga", dataset=dataset, analysis_type="TGA", workflow_template_id="tga.general", unit_mode="percent",
+    )
+    recipe = run["record"]["recipe"]
+    context = recipe["parameters"]["method_context"]
+    context["tga_unit_mod_declared"] = "absolute_mass"
+    with pytest.raises(RecipeValidationError, match="tga_unit_mod_declared"):
+        replay_result_recipe(recipe=recipe, dataset_key="tga", dataset=dataset)
+    del context["tga_unit_mod_declared"]
+    del context["tga_unit_mode_declared"]
+    with pytest.raises(RecipeValidationError, match="tga_unit_mode_declared"):
+        replay_result_recipe(recipe=recipe, dataset_key="tga", dataset=dataset)
+
+
+def test_replay_rejects_contradictory_identity_even_with_an_override(thermal_dataset):
+    dataset = thermal_dataset.copy()
+    recipe = _run_dsc(dataset)["record"]["recipe"]
+    broken = copy.deepcopy(recipe)
+    broken["dataset_identities"][0]["dataset_content_hash"] = "0" * 64
+    with pytest.raises(RecipeValidationError, match="dataset_content_hash"):
+        replay_result_recipe(recipe=broken, dataset_key="dsc_a", dataset=dataset, allow_dataset_mismatch=True)
+
+    broken = copy.deepcopy(recipe)
+    broken["dataset_content_hash_method"] = "unrecognized"
+    with pytest.raises(RecipeValidationError, match="hash_method"):
+        replay_result_recipe(recipe=broken, dataset_key="dsc_a", dataset=dataset)
+
+    # A row hash alone cannot distinguish heat flow from diffraction.
+    dataset.data_type = "XRD"
+    with pytest.raises(RecipeValidationError, match="XRD"):
+        replay_result_recipe(recipe=recipe, dataset_key="dsc_a", dataset=dataset, allow_dataset_mismatch=True)
+
 
 def test_replay_unsupported_schema_versions_fail(thermal_dataset):
     dataset = thermal_dataset.copy()
@@ -283,6 +405,10 @@ def test_replay_unsupported_schema_versions_fail(thermal_dataset):
     recipe = copy.deepcopy(outcome["record"]["recipe"])
     recipe["processing_schema_version"] = 999
     with pytest.raises(RecipeUnsupportedVersionError):
+        replay_result_recipe(recipe=recipe, dataset_key="dsc_a", dataset=dataset)
+
+    recipe["processing_schema_version"] = 1.5
+    with pytest.raises(RecipeValidationError, match="processing_schema_version"):
         replay_result_recipe(recipe=recipe, dataset_key="dsc_a", dataset=dataset)
 
 
@@ -354,6 +480,86 @@ def test_replay_preview_modality_is_rejected(thermal_dataset):
 # ---------------------------------------------------------------------------
 # Run-diff
 # ---------------------------------------------------------------------------
+
+
+def test_reusing_a_processed_spectrum_only_reports_the_edited_setting():
+    sample = example_run("FTIR")
+    dataset = read_thermal_data(io.BytesIO(sample.csv), data_type="FTIR")
+    run = dict(
+        dataset_key=sample.filename, dataset=dataset, analysis_type="FTIR",
+        workflow_template_id="ftir.general", local_only=True,
+    )
+    first = execute_batch_template(**run, batch_run_id="first")
+    repeat = execute_batch_template(**run, batch_run_id="repeat", existing_processing=first["state"]["processing"])
+    assert diff_result_recipes(first["record"], repeat["record"])["differences"] == []
+
+    processing = repeat["state"]["processing"]
+    matching = dict(processing["analysis_steps"]["similarity_matching"], top_n=1)
+    edited = update_processing_step(processing, "similarity_matching", matching)
+    final = execute_batch_template(**run, batch_run_id="edited", existing_processing=edited)
+    diff = diff_result_recipes(first["record"], final["record"])
+    assert [(d["path"], d["left"], d["right"]) for d in diff["differences"]] == [
+        ("parameters.analysis_steps.similarity_matching.top_n", 3, 1),
+    ]
+
+
+def test_xrd_rerun_keeps_declarations_even_when_the_processor_reports_the_same_values():
+    sample = example_run("XRD")
+    source = io.BytesIO(sample.csv)
+    source.name = sample.filename
+    dataset = read_thermal_data(source, data_type="XRD", metadata={"xrd_wavelength_angstrom": 1.5406})
+    run = dict(
+        dataset_key=sample.filename, dataset=dataset, analysis_type="XRD",
+        workflow_template_id="xrd.general", local_only=True,
+    )
+    controls = {"xrd_wavelength_angstrom": 1.5406, "xrd_provenance_state": "complete", "xrd_match_top_n": 4}
+    first = execute_batch_template(**run, existing_processing={"method_context": controls})
+    edited = update_method_context(first["state"]["processing"], {"xrd_match_top_n": 2})
+    second = execute_batch_template(**run, existing_processing=edited)
+    diff = diff_result_recipes(first["record"], second["record"])
+    assert [(d["path"], d["left"], d["right"]) for d in diff["differences"]] == [
+        ("parameters.method_context.xrd_match_top_n", 4, 2),
+    ]
+
+    coarser = dataset.copy()
+    coarser.data = coarser.data.iloc[::2].copy()
+    result = execute_batch_template(**{**run, "dataset": coarser}, existing_processing={"method_context": controls})
+    first_peaks = first["processing"]["analysis_steps"]["peak_detection"]
+    coarser_peaks = result["processing"]["analysis_steps"]["peak_detection"]
+    assert first_peaks["distance"] != coarser_peaks["distance"]
+    assert diff_result_recipes(first["record"], result["record"])["differences"] == []
+    assert first_peaks["distance_deg"] == coarser_peaks["distance_deg"]
+
+
+def test_xrd_replay_distinguishes_requested_points_from_resolved_angular_widths():
+    sample = example_run("XRD")
+    source = io.BytesIO(sample.csv)
+    source.name = sample.filename
+    dataset = read_thermal_data(source, data_type="XRD", metadata={"xrd_wavelength_angstrom": 1.5406})
+    run = execute_batch_template(
+        dataset_key="xrd", dataset=dataset, analysis_type="XRD", workflow_template_id="xrd.general", local_only=True,
+    )
+    recipe = run["record"]["recipe"]
+    # Early v1 records included the count resolved on this grid beside the angle.
+    smoothing = recipe["parameters"]["signal_pipeline"]["smoothing"]
+    smoothing.update(run["processing"]["smoothing"])
+    del smoothing["window_deg"]
+    with pytest.raises(RecipeValidationError, match="window_deg"):
+        replay_result_recipe(recipe=recipe, dataset_key="xrd", dataset=dataset, local_only=True)
+    del smoothing["window_length_points_resolved"]
+    replay = replay_result_recipe(recipe=recipe, dataset_key="xrd", dataset=dataset, local_only=True)
+    np.testing.assert_array_equal(replay["state"]["smoothed"], run["state"]["smoothed"])
+    assert "window_deg" not in replay["processing"]["smoothing"]
+
+
+def test_dsc_normalization_outcome_is_not_a_method_change(thermal_dataset):
+    already_specific = _run_dsc(thermal_dataset.copy())["record"]
+    power = thermal_dataset.copy()
+    power.units["signal"] = "mW"
+    normalized = _run_dsc(power)["record"]
+    assert normalized["processing"]["normalization"]["applied"]
+    assert not already_specific["processing"]["normalization"]["applied"]
+    assert diff_result_recipes(already_specific, normalized)["differences"] == []
 
 
 def test_run_diff_reports_parameter_differences_only(thermal_dataset):
@@ -499,6 +705,11 @@ def test_recipe_endpoints_roundtrip():
     replayed_recipe = client.get(f"/workspace/{project_id}/results/{body['result_id']}/recipe")
     assert replayed_recipe.status_code == 200
 
+    # Even identical curves cannot be attributed to an older execution.
+    old = client.post(f"/workspace/{project_id}/results/{result_id}/verify").json()
+    assert old["status"] == "unavailable" and "working_curves" in old["unavailable_fields"]
+    assert client.post(f"/workspace/{project_id}/results/{body['result_id']}/verify").json()["status"] == "exact"
+
     # POST recipes/diff — identical parameters.
     diff = client.post(
         f"/workspace/{project_id}/recipes/diff",
@@ -507,6 +718,147 @@ def test_recipe_endpoints_roundtrip():
     assert diff.status_code == 200, diff.text
     assert diff.json()["identical_parameters"] is True
     assert diff.json()["differences"] == []
+
+
+def test_verification_detects_a_changed_tga_threshold_even_if_no_step_crosses_it():
+    sample = example_run("TGA")
+    dataset = read_thermal_data(io.BytesIO(sample.csv), data_type="TGA")
+    run = execute_batch_template(
+        dataset_key="tga", dataset=dataset, analysis_type="TGA", workflow_template_id="tga.general", batch_run_id="tga-1",
+    )
+    workspace = {"datasets": {"tga": dataset}, analysis_state_key("TGA", "tga"): run["state"]}
+    record = run["record"]
+    assert check_recipe(workspace, record).status == "exact"
+
+    record["recipe"]["parameters"]["analysis_steps"]["step_detection"]["min_mass_loss"] = 0.501
+    report = check_recipe(workspace, record)
+    assert report.status == "different"
+    assert report.measurement_status == "exact" and report.event_count == 3
+    assert [(d.path, d.left, d.right) for d in report.method_differences] == [
+        ("parameters.analysis_steps.step_detection.min_mass_loss", 0.5, 0.501),
+    ]
+
+
+def test_recipe_check_catches_relabeled_dta_with_identical_samples():
+    sample = example_run("DTA")
+    dataset = read_thermal_data(io.BytesIO(sample.csv), data_type="DTA")
+    result = execute_batch_template(
+        dataset_key="dta", dataset=dataset, analysis_type="DTA", workflow_template_id="dta.general", batch_run_id="dta-1",
+    )
+    workspace = {"datasets": {"dta": dataset}, analysis_state_key("DTA", "dta"): result["state"]}
+    record = result["record"]
+    assert check_recipe(workspace, record).status == "exact"
+
+    relabeled = sample.csv.replace(sample.y_label.encode(), b"Delta T (mV)")
+    workspace["datasets"]["dta"] = read_thermal_data(io.BytesIO(relabeled), data_type="DTA")
+    report = check_recipe(workspace, record)
+    assert report.status == "different" and report.changed_fields == ["signal_unit"]
+    assert report.measurement_basis["recorded"]["signal_unit"] == "uV"
+    assert report.measurement_basis["local"]["signal_unit"] == "mV"
+    assert not report.first_different_sample
+
+    del record["validation"]["checks"]["signal_unit"]
+    report = check_recipe(workspace, record)
+    assert report.status == "unavailable" and "signal_unit" in report.unavailable_fields
+
+
+def test_verification_checks_the_xrd_acquisition_not_just_the_templates_angle_unit():
+    sample = example_run("XRD")
+    source = io.BytesIO(sample.csv)
+    source.name = sample.filename
+    dataset = read_thermal_data(source, data_type="XRD", metadata={"xrd_wavelength_angstrom": 1.5406})
+    result = execute_batch_template(
+        dataset=dataset, dataset_key="scan", analysis_type="XRD", workflow_template_id="xrd.general",
+        local_only=True, batch_run_id="scan-1",
+    )
+    workspace = {"datasets": {"scan": dataset}, analysis_state_key("XRD", "scan"): result["state"]}
+    assert check_recipe(workspace, result["record"]).status == "exact"
+    for key, value in (("xrd_axis_unit", "angstrom"), ("xrd_wavelength_angstrom", 1.789)):
+        altered = dataset.copy()
+        altered.metadata[key] = value
+        workspace["datasets"]["scan"] = altered
+        report = check_recipe(workspace, result["record"])
+        assert report.status == "different" and key in report.changed_fields
+        assert report.measurement_basis["local"][key] == value
+
+
+def test_recipe_check_distinguishes_one_changed_sample_missing_derivative_and_edited_table():
+    store = ProjectStore()
+    client = TestClient(create_app(store=store))
+    project, key, rid = _make_workspace_with_dsc_result(client)
+    url = f"/workspace/{project}/results/{rid}/verify"
+    initial = store.get(project)
+    state_key = analysis_state_key("DSC", key)
+
+    changed = copy.deepcopy(initial)
+    changed[state_key]["corrected"][17] += 0.0001
+    store.set(project, changed)
+    check = client.post(url).json()
+    assert check["status"] == "different"
+    assert check["first_different_sample"] == {"corrected": 18}
+    assert check["changed_fields"] == ["corrected"]
+
+    incomplete = copy.deepcopy(initial)
+    incomplete[state_key].pop("dtg")
+    store.set(project, incomplete)
+    check = client.post(url).json()
+    assert check["status"] == "unavailable" and "dtg" in check["unavailable_fields"]
+
+    initial["results"][rid]["rows"][0]["peak_temperature"] += 1
+    store.set(project, initial)
+    check = client.post(url).json()
+    assert check["status"] == "different" and check["changed_fields"] == ["event_rows"]
+
+
+def test_recipe_check_separates_changed_library_ranking_without_cloud_access_or_writes(monkeypatch):
+    store = ProjectStore()
+    client = TestClient(create_app(store=store))
+    project = client.post("/workspace/new").json()["project_id"]
+    sample = example_run("FTIR")
+    key = client.post("/dataset/import", json={
+        "project_id": project, "file_name": sample.filename, "data_type": "FTIR",
+        "file_base64": base64.b64encode(sample.csv).decode("ascii"),
+    }).json()["dataset"]["key"]
+    rid = client.post("/analysis/run", json={
+        "project_id": project, "dataset_key": key, "analysis_type": "FTIR",
+    }).json()["result_id"]
+    # Simulate a past catalog that ranked the same candidates differently.
+    state = store.get(project)
+    rows = state["results"][rid]["rows"]
+    assert len(rows) >= 2
+    rows.reverse()
+    store.set(project, state)
+    monkeypatch.setattr("core.batch_runner.get_library_cloud_client", lambda: pytest.fail("unexpected cloud access"))
+    monkeypatch.setattr(store, "write_guard", lambda _: pytest.fail("verification tried to save a run"))
+    report = client.post(f"/workspace/{project}/results/{rid}/verify").json()
+    assert report["status"] == "exact" and report["sample_count"] == len(sample.x)
+    assert report["library"]["rankings_equal"] is False
+    assert report["library"]["recorded"]["ranking"][0]["candidate_id"] == rows[0]["candidate_id"]
+    after = store.get(project)
+    for field in ("results", "figures", "analysis_history"):
+        assert after[field] == state[field]
+
+
+def test_reimport_after_replay_preserves_both_results():
+    """A repeated filename and a replay used to compete for the same `_2` slot."""
+    client = TestClient(create_app(store=ProjectStore()))
+    project, dataset, original = _make_workspace_with_dsc_result(client)
+    base = f"/workspace/{project}/results"
+    replay = client.post(f"{base}/{original}/replay", json={}).json()["result_id"]
+    duplicate = client.post("/dataset/import", json={
+        "project_id": project, "file_name": dataset, "file_base64": _csv_b64(),
+        "data_type": "DSC", "metadata": {"heating_rate": 10.0, "sample_mass": 5.0},
+    }).json()["dataset"]["key"]
+    run = client.post("/analysis/run", json={
+        "project_id": project, "dataset_key": duplicate, "analysis_type": "DSC",
+        "processing_overrides": {"smoothing": {"window_length": 25}},
+    }).json()
+    assert run["execution_status"] == "saved"
+    assert len({original, replay, run["result_id"]}) == 3
+    retained = client.get(f"{base}/{replay}").json()
+    assert retained["result"]["dataset_key"] == dataset
+    assert retained["provenance"]["replay"]["source_result_id"] == original
+    assert retained["recipe"]["parameters"]["signal_pipeline"]["smoothing"]["window_length"] == 11
 
 
 def test_recipe_endpoints_error_paths():
@@ -564,6 +916,7 @@ def test_replay_endpoint_dataset_mismatch_conflict_and_override():
     dataset.data["signal"] = dataset.data["signal"] + 0.25
     store.set(project_id, state)
 
+    assert client.post(f"/workspace/{project_id}/results/{result_id}/verify").status_code == 409
     replay = client.post(f"/workspace/{project_id}/results/{result_id}/replay", json={})
     assert replay.status_code == 409
     detail = replay.json()["detail"]

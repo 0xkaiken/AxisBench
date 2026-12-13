@@ -26,6 +26,13 @@ Both `dash_app/assets/fonts/` and `landing/fonts/` include open-licensed web fon
 - **Host Grotesk** (`HOST-GROTESK-OFL.txt`)
 - **Server Mono** (`SERVER-MONO-OFL.txt`)
 
+## Offline UI assets
+
+Dash loads the following npm distribution assets locally, before the application stylesheet. No CDN is needed.
+
+- [Bootstrap 5.3.6](https://github.com/twbs/bootstrap/tree/v5.3.6), MIT ([license](dash_app/assets/bootstrap-LICENSE.txt)). `dist/css/bootstrap.min.css`, without the source map reference.
+- [Bootstrap Icons 1.11.3](https://github.com/twbs/icons/tree/v1.11.3), MIT ([license](dash_app/assets/bootstrap-icons-LICENSE.txt)). `font/bootstrap-icons.min.css` and `font/fonts/bootstrap-icons.woff2`, without the legacy WOFF fallback.
+
 ## Test fixtures
 
 `tests/fixtures/reference_library_ingest/` contains small hand-written fixture files (minimal CIF/JCAMP-style records and JSON records pointing at `example.invalid`) authored for tests. They are not redistributed provider data.

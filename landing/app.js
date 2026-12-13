@@ -9,7 +9,7 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
   /* ================================================================== */
-  /* Signals                                                             */
+  /* Illustrations for the workflow steps, not the interactive samples.  */
   /* ================================================================== */
   const rng = (seed) => {
     let a = seed >>> 0;
@@ -43,29 +43,6 @@
       y: 100 - 3.2 * sigmoid(x, 118 + s * 0.3, 12) - 44 * sigmoid(x, 332 + s, 16) - 21 * sigmoid(x, 482 + s * 0.8, 18) + (r() - 0.5) * 0.12,
     }));
   };
-  const dta = (n = 240, seed = 37) => {
-    const r = rng(seed);
-    return linspace(25, 700, n).map((x) => ({
-      x,
-      y: 1.2 + 0.0012 * (x - 25) - gauss(x, 112, 9, 4.2) - gauss(x, 288, 12, 2.6) + gauss(x, 452, 14, 7.8) + (r() - 0.5) * 0.25,
-    }));
-  };
-  const FTIR_BANDS = [[3330, 160, 38], [2925, 22, 42], [2855, 18, 26], [1728, 16, 70], [1610, 14, 18], [1455, 14, 30], [1372, 12, 22], [1240, 20, 46], [1160, 16, 36], [1095, 22, 52], [1020, 14, 24], [842, 12, 18], [722, 10, 16]];
-  const ftir = (n = 340, seed = 41) => {
-    const r = rng(seed);
-    return linspace(4000, 400, n).map((x) => {
-      let t = 96 - 0.0012 * (4000 - x);
-      for (const [mu, g, a] of FTIR_BANDS) t -= lorentz(x, mu, g, a);
-      return { x, y: Math.max(4, t + (r() - 0.5) * 0.7) };
-    });
-  };
-  const raman = (n = 340, seed = 53) => {
-    const r = rng(seed);
-    return linspace(200, 2000, n).map((x) => ({
-      x,
-      y: 120 + 0.09 * (x - 200) - 0.00003 * (x - 200) ** 2 + lorentz(x, 521, 6, 480) + lorentz(x, 302, 10, 70) + lorentz(x, 960, 24, 90) + lorentz(x, 1352, 32, 260) + lorentz(x, 1585, 20, 420) + (r() - 0.5) * 9,
-    }));
-  };
   const XRD_PEAKS = [[20.86, 22], [26.64, 100], [36.54, 8], [39.47, 8], [42.45, 6], [45.79, 4], [50.14, 14], [54.87, 4], [59.96, 9], [68.14, 7], [73.47, 2]];
   const xrd = (n = 560, seed = 67) => {
     const r = rng(seed);
@@ -77,27 +54,27 @@
   };
 
   const TECH = [
-    { id: "DSC", family: "thermal", name: "Differential scanning calorimetry", x: "Temperature / °C", y: "Heat flow / mW", unit: "mW", range: [25, 400], data: dsc,
+    { id: "DSC", family: "thermal", name: "Differential scanning calorimetry", x: "Temperature / °C", y: "Heat flow / mW/mg", unit: "mW/mg", range: [25, 400],
       what: "Heat-flow events: glass transitions, crystallisation and melting.",
       bullets: ["baseline correction", "onset, peak, endset", "enthalpy and FWHM", "peak deconvolution"],
-      marks: [[82, "Tg 82 °C"], [132, "cold cryst. 132 °C"], [246, "melt 246.1 °C"]], feature: [246, "endotherm, peak 246.1 °C"] },
-    { id: "TGA", family: "thermal", name: "Thermogravimetric analysis", x: "Temperature / °C", y: "Mass / %", unit: "%", range: [25, 800], data: tga,
+      marks: [[82, "Tg 82 °C"], [132, "cold cryst. 132 °C"], [246, "melt 246 °C"]], feature: [246, "melting, 246 °C"] },
+    { id: "TGA", family: "thermal", name: "Thermogravimetric analysis", x: "Temperature / °C", y: "Mass / %", unit: "%", range: [25, 800],
       what: "Mass change with temperature, resolved into steps.",
       bullets: ["mass-loss steps and residue", "DTG derivative", "tangent onset and endset", "multi-rate kinetics"],
-      marks: [[332, "step 1, -44.0 %"], [482, "step 2, -21.0 %"]], feature: [332, "mass-loss step, -44.0 %"] },
-    { id: "DTA", family: "thermal", name: "Differential thermal analysis", x: "Temperature / °C", y: "ΔT / µV", unit: "µV", range: [25, 700], data: dta,
+      marks: [[118, "−3.2 %"], [332, "−44 %"], [482, "−21 %"]], feature: [332, "mass loss, 44 %"] },
+    { id: "DTA", family: "thermal", name: "Differential thermal analysis", x: "Temperature / °C", y: "ΔT / µV", unit: "µV", range: [25, 700],
       what: "Temperature difference against a reference: endo and exo events.",
       bullets: ["baseline correction", "endo and exo detection", "onset and area", "shared thermal toolkit"],
       marks: [[112, "endo 112 °C"], [452, "exo 452 °C"]], feature: [452, "exotherm, 452 °C"] },
-    { id: "FTIR", family: "spectral", name: "Fourier-transform infrared", x: "Wavenumber / cm⁻¹", y: "Transmittance / %", unit: "%T", range: [4000, 400], reversed: true, data: ftir, invert: true,
+    { id: "FTIR", family: "spectral", name: "Fourier-transform infrared", x: "Wavenumber / cm⁻¹", y: "Transmittance / %", unit: "%T", range: [4000, 400], reversed: true, invert: true,
       what: "Vibrational bands, with library matching and cited assignments.",
       bullets: ["ALS and rubberband baselines", "band table", "open library matching", "OpenAlex citations"],
       marks: [[3330, "O-H 3330"], [1728, "C=O 1728"], [1240, "C-O 1240"]], feature: [1728, "band, 1728 cm⁻¹"] },
-    { id: "Raman", family: "spectral", name: "Raman spectroscopy", x: "Raman shift / cm⁻¹", y: "Intensity / a.u.", unit: "a.u.", range: [200, 2000], data: raman,
+    { id: "Raman", family: "spectral", name: "Raman spectroscopy", x: "Raman shift / cm⁻¹", y: "Intensity / a.u.", unit: "a.u.", range: [200, 2000],
       what: "Scattering bands on a fluorescence background.",
       bullets: ["background removal", "band positions and widths", "spectral overlays", "OpenAlex citations"],
       marks: [[521, "Si 521"], [1352, "D 1352"], [1585, "G 1585"]], feature: [1585, "band, 1585 cm⁻¹"] },
-    { id: "XRD", family: "diffraction", name: "X-ray diffraction", x: "2θ / °", y: "Intensity / counts", unit: "cts", range: [10, 80], data: xrd,
+    { id: "XRD", family: "diffraction", name: "X-ray diffraction", x: "2θ / °", y: "Intensity / counts", unit: "cts", range: [10, 80],
       what: "Reflections against 2θ for phase identification.",
       bullets: ["peak detection and labels", "reference candidates", "770k open reference patterns", "validation flags"],
       marks: [[26.64, "26.64°"], [50.14, "50.14°"], [20.86, "20.86°"]], feature: [26.64, "reflection, 26.64° 2θ"] },
@@ -118,6 +95,38 @@
   };
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
+  // The explorer, technique panel and probe share the actual downloadable run.
+  const exampleURL = (t) => `/landing/examples/${t.id.toLowerCase()}.csv`;
+  const samples = new Map();
+  const drawTrace = new Map();
+  let recoverPanel;
+  function samplePoints(t) {
+    if (!samples.has(t)) {
+      const request = fetch(exampleURL(t), { priority: "low" }).then(async (res) => {
+        if (!res.ok) throw new Error();
+        const rows = (await res.text()).trim().split(/\r?\n/).slice(1);
+        const pts = rows.map((line) => {
+          const cells = line.split(",");
+          if (cells.length !== 2 || cells.some((cell) => !cell.trim())) throw new Error();
+          const [x, y] = cells.map(Number);
+          return { x, y };
+        });
+        if (pts.length < 2 || pts.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) throw new Error();
+        return pts;
+      });
+      samples.set(t, request);
+      // A retry in one view also repairs the other views of the same sample.
+      request.then((pts) => {
+        drawTrace.get(t)?.(pts);
+        recoverPanel?.(t);
+      }, () => {
+        samples.delete(t);
+        drawTrace.get(t)?.(null);
+      });
+    }
+    return samples.get(t);
+  }
+
   /* ================================================================== */
   /* Nav and menu                                                        */
   /* ================================================================== */
@@ -137,7 +146,23 @@
   };
   toggle.addEventListener("click", () => setMenu(menu.hidden));
   $$("a", menu).forEach((a) => a.addEventListener("click", () => setMenu(false)));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) setMenu(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || menu.hidden) return;
+    setMenu(false);
+    toggle.focus();
+  });
+  document.addEventListener("focusin", (e) => {
+    if (!menu.hidden && !nav.contains(e.target)) setMenu(false);
+  });
+  window.matchMedia("(max-width: 1100px)").addEventListener("change", ({ matches }) => {
+    if (matches || menu.hidden) return;
+    const active = document.activeElement;
+    if (menu.contains(active) || active === toggle) {
+      const link = $$(".nav__links a", nav).find((a) => a.href === active.href);
+      (link || $(".brand", nav)).focus();
+    }
+    setMenu(false);
+  });
 
   /* ================================================================== */
   /* Theme switch: light by default, choice persisted                    */
@@ -165,102 +190,158 @@
   /* ================================================================== */
   /* Hero recorder                                                       */
   /* ================================================================== */
+  const unitX = (t) => (t.id === "XRD" ? "°" : t.family === "spectral" ? " cm⁻¹" : " °C");
   const recBody = $("[data-rec-body]");
+  let explorerHit = -1;
+  const positionIn = (lane, event) => {
+    const box = lane.getBoundingClientRect();
+    return (event.clientX - box.left) / box.width;
+  };
   if (recBody) {
-    const W = 1000, H = 100;
-    const lanes = TECH.map((t) => {
-      const pts = t.data();
-      const { d } = fit(pts, W, H, { pad: 8, reversed: t.reversed });
-      const [a, b] = t.range;
-      let f = (t.feature[0] - Math.min(a, b)) / Math.abs(b - a);
-      if (t.reversed) f = 1 - f;
-      return { t, pts, d, f };
-    });
-
-    const labels = document.createElement("div");
-    labels.className = "rec__labels";
-    const plots = document.createElement("div");
-    plots.className = "rec__plots";
-    const reads = document.createElement("div");
-    reads.className = "rec__reads";
-    lanes.forEach((l, i) => {
-      const c = COLOR[l.t.family];
-      labels.insertAdjacentHTML("beforeend", `<div class="rec__label" data-lane="${i}"><b style="color:${c}">${l.t.id}</b><small>${esc(l.t.unitLabel || l.t.y.split(" / ")[1])}</small></div>`);
-      plots.insertAdjacentHTML("beforeend",
-        `<div class="rec__lane" data-lane="${i}" style="--c:${c}">
-          <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-            <defs><clipPath id="rc${i}"><rect x="0" y="0" width="0" height="${H}"/></clipPath></defs>
-            <path class="ghost" d="${l.d}" style="stroke:${c}"/>
-            <path class="live" d="${l.d}" style="stroke:${c}" clip-path="url(#rc${i})"/>
-          </svg>
-          <div class="rec__tag${l.f > 0.6 ? " flip" : ""}" style="left:${(l.f * 100).toFixed(2)}%"><span>${esc(l.t.feature[1])}</span></div>
+    const W = 1000, H = 110;
+    let cursor = 0.59;
+    const updateReading = ({ t, pts, read }) => {
+      if (!pts) return;
+      const p = pts[Math.round(cursor * (pts.length - 1))];
+      read[0].textContent = p.x + unitX(t);
+      read[1].textContent = `${p.y.toFixed(2)} ${t.unit}`;
+    };
+    const lanes = TECH.map((t, i) => {
+      const [start, end] = t.range;
+      const x = (t.feature[0] - start) / (end - start);
+      recBody.insertAdjacentHTML("beforeend", `
+        <div class="rec__row" style="--c:${COLOR[t.family]};--delay:${i * 55}ms">
+          <span class="rec__label">
+            <button type="button" data-inspect="${i}" aria-label="Inspect ${t.id}" aria-describedby="rec-read-${i} rec-feature-${i}" aria-haspopup="dialog"><b>${t.id}</b></button>
+            <small>${esc(t.unit)}</small>
+          </span>
+          <span class="rec__lane" aria-hidden="true">
+            <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+              <path/>
+            </svg>
+            <span class="rec__tag${x > 0.5 ? " flip" : ""}" style="left:${x * 100}%"><span id="rec-feature-${i}">${esc(t.feature[1])}</span></span>
+          </span>
+          <span class="rec__read" id="rec-read-${i}"><span></span><span></span></span>
         </div>`);
-      reads.insertAdjacentHTML("beforeend", `<div class="rec__read tnum" data-lane="${i}"><span></span><span></span></div>`);
-    });
-    const cursor = document.createElement("div");
-    cursor.className = "rec__cursor";
-    plots.appendChild(cursor);
-    recBody.append(labels, plots, reads);
-
-    const clips = $$("clipPath rect", plots);
-    const readEls = $$(".rec__read", reads);
-    const tags = $$(".rec__tag", plots);
-    const acq = $("[data-acq]");
-    const unitX = (t) => (t.id === "XRD" ? "°" : t.family === "spectral" ? " cm⁻¹" : " °C");
-    const fmtY = (t, y) => (t.id === "XRD" || t.id === "Raman" ? Math.round(y) : y.toFixed(2));
-
-    let progress = 0, cur = 0, hover = null, t0 = null;
-    const DRAW = 5200;
-    const paint = () => {
-      clips.forEach((r) => r.setAttribute("width", String(W * progress)));
-      lanes.forEach((l, i) => {
-        const idx = Math.min(l.pts.length - 1, Math.max(0, Math.round(cur * (l.pts.length - 1))));
-        const p = l.pts[idx];
-        const [xs, ys] = readEls[i].children;
-        xs.textContent = (l.t.id === "XRD" ? p.x.toFixed(2) : Math.round(p.x)) + unitX(l.t);
-        ys.textContent = `${fmtY(l.t, p.y)} ${l.t.unit}`;
-      });
-      cursor.style.left = `${cur * 100}%`;
-      acq.textContent = progress < 1 ? `Acquiring ${Math.round(progress * 100)}%` : "Acquisition complete";
-    };
-
-    if (reduceMotion) {
-      progress = 1; cur = 0.62; tags.forEach((t) => t.classList.add("is-ready")); paint();
-    } else {
-      let visible = true;
-      new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(recBody);
-      const tick = (now) => {
-        if (t0 === null) t0 = now;
-        const el = now - t0;
-        if (el < DRAW) {
-          progress = 1 - Math.pow(1 - el / DRAW, 1.6);
-          cur = hover ?? progress;
-        } else {
-          if (progress < 1) tags.forEach((t) => t.classList.add("is-ready"));
-          progress = 1;
-          cur = hover ?? 0.5 + 0.42 * Math.sin((el - DRAW) / 5200);
+      const row = recBody.lastElementChild;
+      const lane = { t, read: $(".rec__read", row).children };
+      drawTrace.set(t, (pts) => {
+        if (!pts) {
+          lane.read[0].textContent = "Retry";
+          return;
         }
-        if (visible) paint();
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    }
-
-    plots.addEventListener("pointermove", (e) => {
-      const box = plots.getBoundingClientRect();
-      hover = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
-      if (reduceMotion) { cur = hover; paint(); }
-    });
-    const setActive = (i) => {
-      recBody.classList.toggle("has-active", i !== null);
-      $$("[data-lane]", recBody).forEach((n) => {
-        const on = i !== null && Number(n.dataset.lane) === i;
-        n.classList.toggle("is-active", on);
-        n.classList.toggle("is-dim", i !== null && !on);
+        const path = $("path", row);
+        path.setAttribute("d", fit(pts, W, H, { pad: 12, padX: 0, reversed: t.reversed }).d);
+        path.classList.add("live");
+        lane.pts = pts;
+        updateReading(lane);
       });
+      samplePoints(t);
+      return lane;
+    });
+    const lane = $(".rec__lane", recBody);
+    const point = (event) => {
+      // Browsers can round click.clientX to a whole pixel, several samples
+      // away from the readout. Keep the pointer position that produced it.
+      explorerHit = positionIn(lane, event);
+      cursor = Math.min(1, Math.max(0, explorerHit));
+      recBody.style.setProperty("--cursor", `${cursor * 100}%`);
+      lanes.forEach(updateReading);
     };
-    $$(".rec__lane", plots).forEach((lane) => lane.addEventListener("pointerenter", () => setActive(Number(lane.dataset.lane))));
-    plots.addEventListener("pointerleave", () => { hover = null; setActive(null); });
+    recBody.addEventListener("pointermove", point);
+    recBody.addEventListener("pointerdown", point);
+  }
+
+  // Markers snap to samples, including on the descending FTIR axis.
+  const probe = $("[data-probe]");
+  if (probe) {
+    const plot = $("[data-probe-plot]");
+    const sliders = $$("input", probe);
+    const pins = $$("[data-pin]", probe);
+    const outputs = $$("[data-reading]", probe);
+    const status = $("[data-probe-status]");
+    const instrument = $("[data-probe-instrument]");
+    const download = $("[data-probe-download]");
+    const number = (n) => String(Number(n.toFixed(3)));
+    const signed = (n) => `${Number(number(n)) > 0 ? "+" : ""}${number(n)}`;
+    let revision = 0, current, dragged;
+
+    const read = () => {
+      const { pts, t, scales } = current;
+      const [a, b] = sliders.map((input, i) => {
+        const p = pts[input.valueAsNumber];
+        pins[i].style.left = `${scales.sx(p.x) / 8}%`;
+        pins[i].style.setProperty("--pin-y", `${scales.sy(p.y) / 2.6}%`);
+        const text = `${number(p.x)}${unitX(t)} / ${number(p.y)} ${t.unit}`;
+        outputs[i].textContent = text;
+        input.setAttribute("aria-valuetext", text);
+        return p;
+      });
+      const x1 = scales.sx(a.x), x2 = scales.sx(b.x);
+      plot.style.setProperty("--left", `${Math.min(x1, x2) / 8}%`);
+      plot.style.setProperty("--span", `${Math.abs(x2 - x1) / 8}%`);
+      $("[data-delta-x]").textContent = `${signed(b.x - a.x)}${unitX(t)}`;
+      const deltaUnit = ["TGA", "FTIR"].includes(t.id) ? "pp" : t.unit;
+      $("[data-delta-y]").textContent = `${signed(b.y - a.y)} ${deltaUnit}`;
+    };
+    const indexAt = (event) => {
+      const box = plot.getBoundingClientRect();
+      return Math.round((event.clientX - box.left) / box.width * (current.pts.length - 1));
+    };
+    plot.addEventListener("pointerdown", (event) => {
+      if (!current || !event.isPrimary) return;
+      const index = indexAt(event);
+      dragged = Math.abs(sliders[0].value - index) < Math.abs(sliders[1].value - index) ? sliders[0] : sliders[1];
+      plot.setPointerCapture(event.pointerId);
+      dragged.value = index;
+      read();
+    });
+    plot.addEventListener("pointermove", (event) => {
+      if (!dragged || !plot.hasPointerCapture(event.pointerId)) return;
+      dragged.value = indexAt(event);
+      read();
+    });
+    sliders.forEach((input) => input.addEventListener("input", read));
+    probe.addEventListener("close", () => {
+      revision++;
+      current = dragged = null;
+    });
+    document.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-inspect]");
+      if (!button) return;
+      const t = TECH[Number(button.dataset.inspect)];
+      const hit = event.detail && recBody?.contains(button) ? explorerHit : -1;
+      const requested = ++revision;
+      probe.style.setProperty("--c", COLOR[t.family]);
+      $("#probe-title").textContent = `${t.id} sample`;
+      $("[data-probe-open]").href = `/app/?example=${t.id.toUpperCase()}`;
+      status.textContent = "Loading sample…";
+      instrument.hidden = download.hidden = true;
+      probe.showModal();
+      try {
+        const pts = await samplePoints(t);
+        if (requested !== revision) return;
+        const scales = fit(pts, 800, 260, { pad: 32, padX: 0, reversed: t.reversed });
+        current = { t, pts, scales };
+        $("path", plot).setAttribute("d", scales.d);
+        $("[data-probe-axis]").innerHTML = `<span>${pts[0].x}</span><span>${esc(t.x)}</span><span>${pts.at(-1).x}</span>`;
+        $("[data-y-title]").textContent = t.y;
+        $("[data-probe-count]").textContent = `${pts.length.toLocaleString("en")} points`;
+        const target = Number(button.dataset.mark ?? t.feature[0]);
+        const b = hit >= 0 && hit <= 1 ? hit : scales.sx(target) / 800;
+        const a = b < 0.14 ? b + 0.14 : b - 0.14;
+        sliders.forEach((el, i) => {
+          el.max = pts.length - 1;
+          el.value = Math.round((i ? b : a) * (pts.length - 1));
+        });
+        read();
+        download.href = exampleURL(t);
+        instrument.hidden = download.hidden = false;
+        status.textContent = ["TGA", "FTIR"].includes(t.id) ? "pp = percentage points" : "";
+      } catch {
+        if (requested === revision) status.textContent = "Sample unavailable. Open the example in AxisBench or close and try again.";
+      }
+    });
   }
 
   /* ================================================================== */
@@ -393,7 +474,6 @@
       mode = next;
       chain.innerHTML = next === "v" ? vertical() : horizontal();
     };
-    drawChain();
     new ResizeObserver(drawChain).observe(chain);
   }
 
@@ -560,42 +640,50 @@
     const W = 800, H = 320;
 
     techList.innerHTML = TECH.map((t, i) =>
-      `<button class="tech__tab" role="tab" type="button" id="tab-${t.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" style="--c:${COLOR[t.family]}">
+      `<button class="tech__tab" role="tab" type="button" id="tab-${t.id}" aria-controls="tech-panel" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" style="--c:${COLOR[t.family]}">
         <b>${t.id}</b><small>${t.family[0].toUpperCase() + t.family.slice(1)}</small><span>${esc(t.name)}</span></button>`).join("");
     const tabs = $$(".tech__tab", techList);
 
-    const render = (i) => {
+    const render = async (i) => {
+      recoverPanel = null;
       const t = TECH[i];
       const c = COLOR[t.family];
-      const pts = t.data();
-      const F = fit(pts, W, H, { pad: 18, reversed: t.reversed });
-      const baseY = t.invert ? 18 : H - 18;
+      // Switch the button, units and accessible name together. Only the curve
+      // waits for the file; no previous technique remains actionable.
+      $(".tech__sample").dataset.inspect = String(i);
+      $("[data-tech-panel]").setAttribute("aria-labelledby", `tab-${t.id}`);
+      what.textContent = t.what;
+      bullets.innerHTML = t.bullets.map((x) => `<li>${esc(x)}</li>`).join("");
+      axis.innerHTML = `<span>${t.range[0]}</span><span>${esc(t.x)}</span><span>${t.range[1]}</span>`;
+      svg.replaceChildren();
+      labels.textContent = `Loading ${t.id} sample…`;
+      const pts = await samplePoints(t).catch(() => null);
+      if (tabs[i].getAttribute("aria-selected") !== "true") return;
+      if (!pts) {
+        labels.textContent = "Sample unavailable. Select this technique again to retry.";
+        recoverPanel = (loaded) => { if (loaded === t) render(i); };
+        return;
+      }
+      const F = fit(pts, W, H, { pad: 56, padX: 18, reversed: t.reversed });
+      const baseY = t.invert ? 0 : H;
       const area = `${F.d}L${F.sx(pts[pts.length - 1].x)} ${baseY}L${F.sx(pts[0].x)} ${baseY}Z`;
       const marks = t.marks.map(([x, label], k) => {
         let best = pts[0];
         for (const p of pts) if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
         const px = F.sx(best.x), py = F.sy(best.y);
-        return { px, py, label, k };
+        const below = t.invert || py > H * 0.75;
+        return { px, py, end: py + (below ? 16 : -16), below, x: best.x, label, k };
       });
       svg.innerHTML =
         `<defs><linearGradient id="techFill" x1="0" y1="${t.invert ? 1 : 0}" x2="0" y2="${t.invert ? 0 : 1}"><stop offset="0" style="stop-color:${c};stop-opacity:0.16"/><stop offset="1" style="stop-color:${c};stop-opacity:0"/></linearGradient></defs>` +
         `<path class="axis" d="M1 0V${H - 1}H${W}" style="stroke:var(--rule-2)" fill="none"/>` +
-        `<path class="area fx" style="--d:900ms" d="${area}" fill="url(#techFill)"/>` +
-        `<path class="ghost" d="${F.d}" style="stroke:${c}"/>` +
-        `<path class="line draw" d="${F.d}" pathLength="1" style="--len:1;stroke:${c}"/>` +
-        marks.map((m) => `<g class="mark fx" style="--d:${1100 + m.k * 150}ms"><line x1="${m.px}" x2="${m.px}" y1="${m.py}" y2="${t.invert ? m.py + 24 : m.py - 24}" style="stroke:${c}"/><circle cx="${m.px}" cy="${m.py}" r="4" style="stroke:${c}"/></g>`).join("");
-      svg.classList.remove("is-in");
-      void svg.getBoundingClientRect();
-      svg.classList.add("is-in");
-      labels.innerHTML = marks.map((m) => {
-        const top = ((t.invert ? m.py + 24 : m.py - 24) / H) * 100;
-        return `<span style="left:${(m.px / W) * 100}%;top:${t.invert ? top + 9 : top}%;color:${c};--d:${1150 + m.k * 150}ms">${esc(m.label)}</span>`;
-      }).join("");
-      const [a, b] = t.range;
-      axis.innerHTML = `<span>${a}</span><span>${esc(t.x)}</span><span>${b}</span>`;
-      what.textContent = t.what;
-      bullets.innerHTML = t.bullets.map((x) => `<li>${esc(x)}</li>`).join("");
-      $("[data-tech-panel]").setAttribute("aria-labelledby", `tab-${t.id}`);
+        `<path class="area" d="${area}" fill="url(#techFill)"/>` +
+        `<path class="line" d="${F.d}" style="stroke:${c}"/>` +
+        marks.map((m) => `<g class="mark"><line x1="${m.px}" x2="${m.px}" y1="${m.py}" y2="${m.end}" style="stroke:${c}"/><circle cx="${m.px}" cy="${m.py}" r="4" style="stroke:${c}"/></g>`).join("");
+      labels.innerHTML = marks.map((m) =>
+        `<button type="button" data-inspect="${i}" data-mark="${m.x}" aria-haspopup="dialog"
+          style="left:${(m.px / W) * 100}%;top:${(m.end / H) * 100}%;--dy:${m.below ? 0 : -100}%;--c:${c};--delay:${m.k * 60}ms">${esc(m.label)}</button>`
+      ).join("");
     };
     const select = (i, focus) => {
       tabs.forEach((tab, k) => { tab.setAttribute("aria-selected", String(k === i)); tab.tabIndex = k === i ? 0 : -1; });
@@ -607,6 +695,7 @@
       tab.addEventListener("keydown", (e) => {
         if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); select((i + 1) % tabs.length, true); }
         if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); select((i - 1 + tabs.length) % tabs.length, true); }
+        if (e.key === "Home" || e.key === "End") { e.preventDefault(); select(e.key === "Home" ? 0 : tabs.length - 1, true); }
       });
     });
     render(0);

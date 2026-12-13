@@ -336,6 +336,71 @@
     return out;
   }
 
+  function traceLabel(trace) {
+    return (trace.meta && trace.meta.ms_run_label) || trace.name;
+  }
+
+  // Plotly wraps between legend entries, never within a filename. Keep
+  // markup and entities intact, and prefer separators to breaking a word.
+  function wrapRunLabel(label, limit, size, family) {
+    if (!label || textWidth(label, size, family) <= limit) { return label; }
+    var chars = label.match(/<[^>]+>|&[#\w]+;|./gsu);
+    var lines = [];
+    while (chars.length) {
+      var line = "", split = 0, hyphen = 0, end = 0;
+      while (end < chars.length) {
+        var next = line + chars[end];
+        if (end && textWidth(next, size, family) > limit) { break; }
+        line = next;
+        end++;
+        if (/[ _]$/.test(line)) { split = end; }
+        if (line.endsWith("-")) { hyphen = end; }
+      }
+      var count = end === chars.length ? end : (split > end / 2 ? split : (hyphen > end / 2 ? hyphen : end));
+      lines.push(chars.splice(0, count).join(""));
+    }
+    return lines.join("<br>");
+  }
+
+  function fitRunLabels(gd) {
+    var fl = gd._fullLayout;
+    if (!fl || !fl.showlegend || !fl.legend) { return null; }
+    if (!gd.data.some(function (t) { return t.meta && t.meta.ms_run_label; })) { return null; }
+    var indexes = [], names = [];
+    var font = fl.legend.font;
+    var label = gd.querySelector(".legendtext");
+    var family = label ? getComputedStyle(label).fontFamily : font.family;
+    var limit = fl.width - (fl.legend.itemwidth || 30) - (fl.legend.indentation || 0) - 24;
+    gd.data.forEach(function (trace, i) {
+      if (!trace.meta || !trace.meta.ms_run_label) { return; }
+      var name = wrapRunLabel(trace.meta.ms_run_label, limit, font.size, family);
+      if (name !== trace.name) {
+        names.push(name);
+        indexes.push(i);
+      }
+    });
+    return indexes.length ? window.Plotly.restyle(gd, { name: names }, indexes) : null;
+  }
+
+  // Export copies have no HTML caption. Make room for the same text in
+  // Plotly itself so vector and raster downloads agree at the chosen size.
+  function fitExportTitle(layout, width) {
+    var meta = layout.meta && layout.meta.ms_layout;
+    var title = layout.title;
+    if (!meta || !title || !title.text) { return; }
+    var pad = title.pad || {};
+    var font = title.font || {};
+    var size = font.size || 16;
+    var lines = title.text.split(/<br\s*\/?>/i).map(function (line) {
+      var sub = line.match(/font-size:\s*([\d.]+)px/);
+      return wrapRunLabel(line, width - (pad.l || 0) - 8, sub ? Number(sub[1]) : size, font.family);
+    });
+    if (!lines.some(function (line) { return line.includes("<br>"); })) { return; }
+    title.text = lines.join("<br>");
+    title.pad = Object.assign({}, pad, { t: Math.max(pad.t || 0, Math.ceil(1.25 * size)) });
+    meta.title_h = Math.ceil(16 + title.text.split("<br>").length * 1.3 * size);
+  }
+
   // Compute the relayout update that lays out auto labels and guide captions.
   function computeLayout(gd, options) {
     var fl = gd._fullLayout;
@@ -462,6 +527,14 @@
     var studioMeta = (layout.meta && layout.meta.ms_studio) || {};
     var baseBottom = meta.base_bottom || 60;
     var belowExtra = meta.legend_below_extra || 30;
+    // The second layout pass can measure how many rows Plotly actually drew.
+    var below = fl.legend && fl.legend.orientation === "h" && fl.legend.yref === "container" && fl.legend.y === 0;
+    if (below) {
+      var legend = gd.querySelector(".legend");
+      if (legend) {
+        belowExtra = Math.max(belowExtra, Math.ceil(legend.getBoundingClientRect().height));
+      }
+    }
     var legendNames = (gd._fullData || []).filter(function (t) {
       return t.showlegend !== false && t.name && t.visible !== false;
     }).map(function (t) { return stripMarkup(t.name); });
@@ -513,9 +586,11 @@
         });
         taken.push(bestCorner.box);
       } else {
+        // Center below-plot legends on the canvas, not the narrower axes:
+        // the y-axis margin otherwise pushes long run names off the right edge.
         Object.assign(update, {
           "legend.orientation": "h",
-          "legend.xref": "paper",
+          "legend.xref": "container",
           "legend.yref": "container",
           "legend.x": 0.5,
           "legend.xanchor": "center",
@@ -527,7 +602,10 @@
         geo = plotArea(baseBottom + belowExtra);
       }
     } else {
-      geo = plotArea(margin.b);
+      if (below && studioMeta.legend_manual) {
+        update["margin.b"] = baseBottom + belowExtra;
+      }
+      geo = plotArea(update["margin.b"] || margin.b);
       // A legend the user placed is measured where it is drawn.
       if (fl.showlegend !== false) {
         var lb = domBoxes(gd, ".legend")[0];
@@ -682,16 +760,18 @@
     var data = this.gd.data || [];
     return data.map(function (t) {
       var x = t.x || [];
-      return [t.name || "", x.length, x[0], x[x.length - 1]].join("|");
+      return [traceLabel(t) || "", x.length, x[0], x[x.length - 1]].join("|");
     }).join(";");
   };
 
   // Lay labels out at the real size; resolves once Plotly has applied it.
   Studio.prototype.autoLayout = function () {
     var self = this;
-    var run = function () {
+    var run = async function () {
       var update = null;
       try {
+        var fit = fitRunLabels(self.gd);
+        if (fit) { await self.quiet(fit); }
         update = computeLayout(self.gd, {});
       } catch (err) {
         update = null;
@@ -700,7 +780,11 @@
         return Promise.resolve();
       }
       return self.relayoutQuiet(update).then(function () {
-        // A changed top margin moves the plot area: settle once more.
+        // Let Dash finish applying the first relayout before measuring the
+        // wrapped legend, or it can restore the old margin over the new one.
+        return new Promise(window.requestAnimationFrame);
+      }).then(function () {
+        if (!self.gd.isConnected || !self.gd._fullLayout) { return null; }
         var again = computeLayout(self.gd, {});
         if (again && !sameAsLayout(self.gd, again)) {
           return self.relayoutQuiet(again);
@@ -784,6 +868,9 @@
     }
     return self.quiet(window.Plotly.react(gd, data, layout, gd._context)).then(function () {
       self.sig = self.signature();
+      // History can have been recorded before a screen rotation.
+      return self.autoLayout();
+    }).then(function () {
       self.refreshPanel();
       self.sync();
     });
@@ -851,7 +938,8 @@
       var host = self.gd.closest(".dash-graph");
       var rawId = host && host.id;
       var dc = window.dash_clientside;
-      if (!rawId || !dc || typeof dc.set_props !== "function") {
+      // A pending timer from an unmounted plot must not clear its replacement.
+      if (!rawId || !host.isConnected || !self.gd.data || !dc || typeof dc.set_props !== "function") {
         return;
       }
       var id = rawId;
@@ -885,6 +973,11 @@
 
     gd.on("plotly_afterplot", function () {
       self.ensureMounted();
+      // The DOM resizes before Plotly replaces _fullLayout. Use the completed
+      // draw, not a timer racing Plotly's own debounced resize.
+      var size = [Math.round(gd._fullLayout.width), Math.round(gd._fullLayout.height)];
+      var resized = size[0] !== self.size[0] || size[1] !== self.size[1];
+      self.size = size;
       var sig = self.signature();
       if (sig !== self.sig) {
         // A new figure from the server: fresh history and a fresh layout pass.
@@ -900,6 +993,8 @@
           self.refreshPanel();
           self.sync();
         });
+      } else if (resized) {
+        self.autoLayout().then(function () { self.sync(); });
       }
       self.positionOverlay();
     });
@@ -909,6 +1004,9 @@
         return;
       }
       var keys = Object.keys(ev);
+      if (keys.length === 1 && keys[0] === "autosize") {
+        return;  // A window resize is not an undoable user edit.
+      }
       var relabel = {};
       keys.forEach(function (key) {
         // A dragged auto label or caption now belongs to the user: freeze it.
@@ -960,25 +1058,6 @@
 
     gd.addEventListener("pointerenter", function () { activeStudio = self; });
     gd.addEventListener("pointerdown", function () { activeStudio = self; });
-
-    if (window.ResizeObserver) {
-      self.resizeObserver = new ResizeObserver(function () {
-        var fl = gd._fullLayout;
-        if (!fl) {
-          return;
-        }
-        clearTimeout(self.resizeTimer);
-        self.resizeTimer = setTimeout(function () {
-          var size = [Math.round(fl.width), Math.round(fl.height)];
-          if (Math.abs(size[0] - self.size[0]) > 8 || Math.abs(size[1] - self.size[1]) > 8) {
-            self.size = size;
-            self.autoLayout().then(function () { self.sync(); });
-          }
-          self.positionOverlay();
-        }, 160);
-      });
-      self.resizeObserver.observe(gd);
-    }
   };
 
   // --------------------------------------------------------------- toolbar
@@ -1062,6 +1141,33 @@
         gd.appendChild(node);
       }
     });
+    this.fitTitle();
+  };
+
+  // SVG titles cannot wrap. Only replace an overflowing screen title; keep
+  // the authored rich text intact for Plotly, the editor and image exports.
+  Studio.prototype.fitTitle = function () {
+    var gd = this.gd;
+    var host = gd.closest(".ms-figure-host .ms-result-graph");
+    if (!host) { return; }
+    var title = gd.querySelector(".gtitle");
+    if (!title || title.getBoundingClientRect().right <= gd.getBoundingClientRect().right - 4) {
+      if (this.caption) {
+        this.caption.remove();
+        this.caption = null;
+        host.style.removeProperty("--ms-title-extra");
+      }
+      return;
+    }
+    if (!this.caption || !gd.contains(this.caption)) {
+      this.caption = el("div", { className: "ms-studio-caption" });
+      gd.appendChild(this.caption);
+    }
+    var text = scriptsToUnicode(gd._fullLayout.title.text).split(/<br\s*\/?>/i).map(stripMarkup).join("\n");
+    if (this.caption.textContent !== text) { this.caption.textContent = text; }
+    var meta = gd.layout.meta && gd.layout.meta.ms_layout;
+    var extra = Math.max(0, this.caption.offsetHeight + 4 - ((meta && meta.title_h) || 40));
+    host.style.setProperty("--ms-title-extra", extra + "px");
   };
 
   Studio.prototype.updateButtons = function () {
@@ -1618,17 +1724,18 @@
       var color = hexColor((ft.line && ft.line.color) || (ft.marker && typeof ft.marker.color === "string" && ft.marker.color), "#1c1a1a");
       var hasLines = String(ft.mode || "").indexOf("lines") >= 0;
       var hasMarkers = String(ft.mode || "").indexOf("markers") >= 0;
-      var vis = el("input", { type: "checkbox", "aria-label": "Show " + stripMarkup(t.name) });
+      var label = stripMarkup(traceLabel(t));
+      var vis = el("input", { type: "checkbox", "aria-label": "Show " + label });
       vis.checked = t.visible === undefined || t.visible === true;
       vis.addEventListener("change", function () { window.Plotly.restyle(gd, { visible: vis.checked ? true : "legendonly" }, [i]); });
-      var col = el("input", { type: "color", value: color, "aria-label": "Color of " + stripMarkup(t.name) });
+      var col = el("input", { type: "color", value: color, "aria-label": "Color of " + label });
       col.addEventListener("change", function () {
         var u = {};
         if (hasLines) { u["line.color"] = col.value; }
         if (hasMarkers) { u["marker.color"] = col.value; }
         window.Plotly.restyle(gd, u, [i]);
       });
-      var controls = [el("label", { className: "ms-studio-check ms-studio-trace__name" }, [vis, stripMarkup(t.name)]), col];
+      var controls = [el("label", { className: "ms-studio-check ms-studio-trace__name" }, [vis, label]), col];
       if (hasLines) {
         controls.push(numberInput((ft.line && ft.line.width) || 1.5, function (v) {
           if (v) { window.Plotly.restyle(gd, { "line.width": v }, [i]); }
@@ -1806,7 +1913,7 @@
         break;
       case "below":
         update = Object.assign(base, {
-          "legend.orientation": "h", "legend.x": 0.5, "legend.xanchor": "center",
+          "legend.orientation": "h", "legend.xref": "container", "legend.x": 0.5, "legend.xanchor": "center",
           "legend.yref": "container", "legend.y": 0, "legend.yanchor": "bottom", "margin.b": baseBottom + 32,
           "legend.borderwidth": 0,
         });
@@ -2002,12 +2109,17 @@
   Studio.prototype.renderImage = function (opts) {
     var gd = this.gd;
     var variant = this.themeVariant();
-    var holder = el("div", { className: "ms-studio-offscreen" });
-    Object.assign(holder.style, { width: opts.width + "px", height: opts.height + "px" });
-    document.body.appendChild(holder);
     var layout = clone(gd.layout);
-    layout.width = opts.width;
-    layout.height = opts.height;
+    // Fixed-size captions and axes can consume the entire one-column canvas.
+    // Lay out the copy on a larger grid, then scale back to the requested size.
+    var fit = layout.meta && layout.meta.ms_layout ? Math.max(1, 360 / opts.height) : 1;
+    var width = opts.width * fit;
+    var height = opts.height * fit;
+    var holder = el("div", { className: "ms-studio-offscreen" });
+    Object.assign(holder.style, { width: width + "px", height: height + "px" });
+    document.body.appendChild(holder);
+    layout.width = width;
+    layout.height = height;
     layout.autosize = false;
     var data = gd.data.map(function (t) { return Object.assign({}, t); });
     if (variant && opts.theme === variant.to) {
@@ -2019,15 +2131,18 @@
       layout.paper_bgcolor = "rgba(0,0,0,0)";
       layout.plot_bgcolor = "rgba(0,0,0,0)";
     }
+    fitExportTitle(layout, width);
     var P = window.Plotly;
     return P.newPlot(holder, data, layout, { staticPlot: true, displayModeBar: false }).then(function () {
+      return fitRunLabels(holder);
+    }).then(function () {
       var update = computeLayout(holder, {});
       return update ? P.relayout(holder, update) : null;
     }).then(function () {
       var again = computeLayout(holder, {});
       return again && !sameAsLayout(holder, again) ? P.relayout(holder, again) : null;
     }).then(function () {
-      return P.toImage(holder, { format: opts.format, width: opts.width, height: opts.height, scale: opts.scale });
+      return P.toImage(holder, { format: opts.format, width: width, height: height, scale: opts.scale / fit });
     }).then(function (url) {
       P.purge(holder);
       holder.remove();

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs
+
 import dash
 import dash_bootstrap_components as dbc
 from dash import ALL, Input, Output, State, callback, clientside_callback, dcc, html
 
+from core.example_runs import TECHNIQUES, example_run
 from dash_app.components.chrome import page_header
 from dash_app.components.data_preview import (
     dataset_table,
+    mapping_plot,
     metadata_list,
     metric_cards,
     original_columns_list,
@@ -20,6 +24,7 @@ from dash_app.components.page_guidance import (
     page_intro,
     prereq_or_empty_help,
 )
+from dash_app.components.run_examples import add_example, example_figure, example_panel, signal_strip
 from dash_app.components.stepper import stepper_indicator
 from dash_app.components.xrd_wavelength import (
     DEFAULT_XRD_TUBE,
@@ -28,7 +33,13 @@ from dash_app.components.xrd_wavelength import (
     wavelength_for_tube,
     xrd_tube_options,
 )
-from dash_app.import_preview import build_import_preview
+from dash_app.import_preview import (
+    build_import_preview,
+    decode_base64_content,
+    load_raw_preview_dataframe,
+    mapped_signal,
+    pasted_file,
+)
 from dash_app.paths import app_href
 from utils.i18n import TRANSLATIONS, normalize_ui_locale, translate_ui
 
@@ -36,7 +47,7 @@ dash.register_page(__name__, path="/", title="Import - AxisBench")
 
 _NONE_VALUE = "__NONE__"
 
-_MODALITY_OPTIONS = ["DSC", "TGA", "DTA", "FTIR", "RAMAN", "XRD"]
+_MODALITY_OPTIONS = TECHNIQUES
 _ANALYSIS_PAGE_PATHS = {token: f"/{token.lower()}" for token in _MODALITY_OPTIONS}
 
 # Mapping-step fields each technique actually uses. Everything else is hidden
@@ -104,54 +115,46 @@ def _mapping_options(columns: list[str], loc: str) -> list[dict[str, str]]:
     ]
 
 
-def _summary_card(label: str, value: str) -> dbc.Card:
-    return dbc.Card(
-        dbc.CardBody([html.Small(label, className="text-muted text-uppercase"), html.H4(value, className="mb-0")])
-    )
-
-
-def _build_metrics(datasets: list[dict], loc: str) -> dbc.Row:
+def _build_metrics(datasets: list[dict], loc: str) -> html.Div:
+    if not datasets:
+        return html.Div(translate_ui(loc, "dash.examples.empty"), className="run-shelf-empty")
     vendors = {item.get("vendor", "Generic") for item in datasets}
     by_type = {
         token: sum(1 for item in datasets if item.get("data_type") == token)
         for token in _MODALITY_OPTIONS
     }
-    type_summary = " / ".join(str(by_type[token]) for token in _MODALITY_OPTIONS)
-    return dbc.Row(
+    return html.Div(
         [
-            dbc.Col(_summary_card(translate_ui(loc, "dash.home.metric_loaded_runs"), str(len(datasets))), md=4),
-            dbc.Col(_summary_card(translate_ui(loc, "dash.home.metric_type_breakdown"), type_summary), md=4),
-            dbc.Col(_summary_card(translate_ui(loc, "dash.home.metric_vendors"), str(len(vendors))), md=4),
+            html.Span(f"{translate_ui(loc, 'dash.home.metric_loaded_runs')}: {len(datasets)}"),
+            *(html.Strong(f"{token} {n}") for token, n in by_type.items() if n),
+            html.Span(f"{translate_ui(loc, 'dash.home.metric_vendors')}: {len(vendors)}"),
+            dcc.Link(translate_ui(loc, "nav.compare"), href=app_href("/compare")) if len(datasets) > 1 else None,
         ],
-        className="g-3 mb-4",
+        className="run-shelf-counts",
     )
 
 
 def _modality_select_buttons() -> html.Div:
-    """Render modality selection as large button group (descriptions filled by locale callback)."""
-    buttons = []
-    for token in _MODALITY_OPTIONS:
-        buttons.append(
-            dbc.Col(
-                dbc.Button(
-                    [
-                        html.Div(token, className="fw-bold fs-5"),
-                        html.Small(
-                            id={"type": "modality-desc", "modality": token},
-                            className="d-block mt-1 text-start",
-                            style={"fontSize": "0.7rem"},
-                            children="",
-                        ),
-                    ],
-                    id={"type": "modality-select", "modality": token},
-                    color="outline-secondary",
-                    className="w-100 text-start p-3 modality-btn",
-                ),
-                md=4,
-                className="mb-2",
+    return html.Div(
+        [
+            html.Button(
+                [
+                    html.Strong(token),
+                    html.Small(
+                        _modality_desc("en", token).split(" - ")[0],
+                        id={"type": "modality-desc", "modality": token},
+                    ),
+                    html.Span(className="signal-strip", style={"maskImage": signal_strip(token)}, **{"aria-hidden": "true"}),
+                    html.I(className="bi bi-arrow-up-right", **{"aria-hidden": "true"}),
+                ],
+                id={"type": "modality-select", "modality": token},
+                type="button",
+                className="modality-btn",
             )
-        )
-    return dbc.Row(buttons)
+            for token in _MODALITY_OPTIONS
+        ],
+        className="technique-list",
+    )
 
 
 def _validation_status_badge(status: str, loc: str) -> html.Span:
@@ -187,15 +190,15 @@ layout = html.Div(
         dcc.Store(id="import-selected-modality", data=""),
         dcc.Store(id="pending-upload-files", data=[]),
         dcc.Store(id="pending-import-preview"),
+        dcc.Store(id="mapping-plotted"),
         dcc.Store(id="import-review-data"),
         dcc.Store(id="home-refresh", data=0),
 
-        html.Div(id="home-hero-slot"),
-        html.Div(id="home-guidance-slot", className="mb-2"),
+        html.Div(id="home-hero-slot", children=page_header(translate_ui("en", "dash.home.title"), translate_ui("en", "dash.home.caption"))),
+        html.Div(page_intro("import", locale="en"), id="home-guidance-slot", className="mb-2"),
 
         # -- Wizard stepper indicator --
-        html.Div(id="wizard-stepper-display"),
-        html.Div(id="import-metrics"),
+        html.Div(stepper_indicator(_wizard_steps("en"), 0), id="wizard-stepper-display"),
 
         # =============================================
         # STEP 1: Modality Selection
@@ -203,16 +206,27 @@ layout = html.Div(
         html.Div(
             id="wizard-step-1",
             children=[
-                dbc.Card(
-                    dbc.CardBody(
-                        [
-                            html.H5(id="home-step1-title", children="", className="mb-3"),
-                            html.P(id="home-step1-intro", children="", className="text-muted"),
-                            _modality_select_buttons(),
-                            html.Div(id="modality-select-status", className="mt-2"),
-                        ]
-                    ),
-                    className="mb-4",
+                html.Div(
+                    [
+                        html.Section(
+                            [
+                                html.Div(
+                                    [
+                                        html.H3(translate_ui("en", "dash.home.step1_title"), id="home-step1-title", className="import-heading"),
+                                        html.A(translate_ui("en", "dash.examples.jump"), id="example-jump", href="#example-lab"),
+                                    ],
+                                    className="technique-heading",
+                                ),
+                                html.P(translate_ui("en", "dash.home.step1_intro"), id="home-step1-intro"),
+                                _modality_select_buttons(),
+                            ],
+                            className="technique-picker",
+                        ),
+                        example_panel(),
+                        html.Div(id="modality-select-status", role="status"),
+                    ],
+                    id="import-start",
+                    className="import-start",
                 ),
             ],
         ),
@@ -226,8 +240,13 @@ layout = html.Div(
                 dbc.Card(
                     dbc.CardBody(
                         [
-                            html.H5(id="step2-title", children="", className="mb-3"),
-                            html.Div(id="step2-modality-badge", className="mb-3"),
+                            html.Div(
+                                [
+                                    html.H3(id="step2-title", className="import-heading"),
+                                    html.Div(id="step2-modality-badge"),
+                                ],
+                                className="d-flex align-items-center gap-3 mb-3",
+                            ),
                             dcc.Upload(
                                 id="file-upload",
                                 children=html.Div(
@@ -240,7 +259,24 @@ layout = html.Div(
                                 className="upload-zone",
                                 multiple=True,
                             ),
-                            html.Div(id="upload-status", className="mt-3"),
+                            html.Details(
+                                [
+                                    html.Summary(id="paste-title"),
+                                    html.Label(id="paste-help", htmlFor="paste-text"),
+                                    dbc.Textarea(id="paste-text", rows=5, spellCheck=False, wrap="off"),
+                                    html.Div(id="paste-error", role="alert"),
+                                    html.Div(
+                                        [
+                                            dbc.Button(id="paste-queue", color="primary"),
+                                            dbc.Button(id="paste-clear", color="secondary", outline=True),
+                                        ],
+                                        className="d-flex flex-wrap gap-2 mt-2",
+                                    ),
+                                ],
+                                id="paste-panel",
+                            ),
+                            html.Div(id="upload-status", role="status", className="mt-3"),
+                            html.Label(id="pending-label", htmlFor="pending-file-select", className="visually-hidden"),
                             dbc.Select(id="pending-file-select", className="mt-3"),
                             html.Div(id="pending-file-help", className="small text-muted mt-2"),
                         ]
@@ -254,7 +290,7 @@ layout = html.Div(
                             width="auto",
                         ),
                         dbc.Col(
-                            dbc.Button("", id="step2-next-btn", color="primary"),
+                            dbc.Button("", id="step2-next-btn", color="primary", disabled=True),
                             width="auto",
                         ),
                     ],
@@ -287,7 +323,7 @@ layout = html.Div(
                             width="auto",
                         ),
                         dbc.Col(
-                            dbc.Button("", id="step3-next-btn", color="primary"),
+                            dbc.Button("", id="step3-next-btn", color="primary", disabled=True),
                             width="auto",
                         ),
                     ],
@@ -312,7 +348,7 @@ layout = html.Div(
                                 [
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="mapping-sheet-label", children="Worksheet", className="mt-3"),
+                                            dbc.Label(id="mapping-sheet-label", html_for="mapping-sheet-select"),
                                             dbc.Select(id="mapping-sheet-select"),
                                         ],
                                         md=4,
@@ -326,21 +362,21 @@ layout = html.Div(
                                 [
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="mapping-axis-label", children="Axis Column", className="mt-3"),
+                                            dbc.Label(id="mapping-axis-label", html_for="mapping-temp-select"),
                                             dbc.Select(id="mapping-temp-select"),
                                         ],
                                         md=4,
                                     ),
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="mapping-signal-label", children="Signal Column", className="mt-3"),
+                                            dbc.Label(id="mapping-signal-label", html_for="mapping-signal-select"),
                                             dbc.Select(id="mapping-signal-select"),
                                         ],
                                         md=4,
                                     ),
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="home-mapping-time-label", children="", className="mt-3"),
+                                            dbc.Label(id="home-mapping-time-label", html_for="mapping-time-select"),
                                             dbc.Select(id="mapping-time-select"),
                                         ],
                                         md=4,
@@ -349,26 +385,27 @@ layout = html.Div(
                                 ],
                                 className="g-3",
                             ),
+                            dcc.Loading(html.Div(id="mapping-live"), delay_show=250, type="dot"),
                             dbc.Row(
                                 [
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="home-mapping-sample-name-label", children="", className="mt-3"),
+                                            dbc.Label(id="home-mapping-sample-name-label", html_for="mapping-sample-name", className="mt-3"),
                                             dbc.Input(id="mapping-sample-name", type="text"),
                                         ],
                                         md=4,
                                     ),
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="home-mapping-sample-mass-label", children="", className="mt-3"),
-                                            dbc.Input(id="mapping-sample-mass", type="number", value=0),
+                                            dbc.Label(id="home-mapping-sample-mass-label", html_for="mapping-sample-mass", className="mt-3"),
+                                            dbc.Input(id="mapping-sample-mass", type="number"),
                                         ],
                                         md=4,
                                         id="mapping-mass-col",
                                     ),
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="mapping-rate-label", children="Heating Rate (°C/min)", className="mt-3"),
+                                            dbc.Label(id="mapping-rate-label", html_for="mapping-heating-rate", className="mt-3"),
                                             # PR-9: no fabricated default; an
                                             # untouched control yields None.
                                             dbc.Input(id="mapping-heating-rate", type="number", placeholder="e.g. 10"),
@@ -383,7 +420,8 @@ layout = html.Div(
                                 [
                                     dbc.Col(
                                         [
-                                            dbc.Label(id="home-mapping-xrd-label", children="", className="mt-3"),
+                                            dbc.Label(id="home-mapping-xrd-label", html_for="mapping-xrd-wavelength", className="mt-3"),
+                                            html.Label(id="mapping-tube-label", htmlFor="mapping-xrd-wavelength-preset", className="visually-hidden"),
                                             dbc.InputGroup(
                                                 [
                                                     dbc.Select(
@@ -413,23 +451,18 @@ layout = html.Div(
                                     dbc.Col(
                                         [
                                             dbc.Label(
-                                                "Signal polarity (DSC / DTA)",
                                                 id="mapping-sign-convention-label",
+                                                html_for="mapping-sign-convention",
                                                 className="mt-3",
                                             ),
                                             dbc.Select(
                                                 id="mapping-sign-convention",
-                                                options=[
-                                                    {"label": "Exo up — positive = exothermic", "value": "exo_up"},
-                                                    {"label": "Endo up — positive = endothermic", "value": "endo_up"},
-                                                    {"label": "Unknown — withhold endo/exo labels", "value": "unknown"},
-                                                ],
+                                                options=[],
                                                 value="exo_up",
                                                 persistence=True,
                                                 persistence_type="session",
                                             ),
                                             html.Small(
-                                                "Applied once at import; header hints never override this choice.",
                                                 className="form-text text-muted d-block",
                                                 id="mapping-sign-convention-hint",
                                             ),
@@ -446,10 +479,7 @@ layout = html.Div(
                                         [
                                             dbc.Checkbox(
                                                 id="mapping-temp-scale-confirmed",
-                                                label=(
-                                                    "Temperature axis really is in the recorded scale "
-                                                    "(confirm °C when values look like Kelvin)"
-                                                ),
+                                                label="",
                                                 value=False,
                                                 className="mt-3",
                                             ),
@@ -471,7 +501,7 @@ layout = html.Div(
                             width="auto",
                         ),
                         dbc.Col(
-                            dbc.Button("", id="step4-next-btn", color="primary"),
+                            dbc.Button("", id="step4-next-btn", color="primary", disabled=True),
                             width="auto",
                         ),
                     ],
@@ -556,8 +586,13 @@ layout = html.Div(
         # =============================================
         # Loaded Datasets Panel (always visible)
         # =============================================
-        html.Hr(className="my-4"),
-        html.H5(id="home-loaded-title", children="", className="mb-3"),
+        html.Div(
+            [
+                html.H3(translate_ui("en", "dash.home.loaded_datasets_title"), id="home-loaded-title", className="import-heading"),
+                html.Div(id="import-metrics"),
+            ],
+            className="run-shelf-heading",
+        ),
         dbc.Row(
             [
                 dbc.Col(
@@ -570,7 +605,7 @@ layout = html.Div(
                                         [
                                             dbc.Col(
                                                 [
-                                                    dbc.Label(id="home-active-dataset-label", children=""),
+                                                    dbc.Label(id="home-active-dataset-label", html_for="active-dataset-select"),
                                                     dbc.Select(
                                                         id="active-dataset-select",
                                                         className="ta-dataset-select",
@@ -609,7 +644,9 @@ layout = html.Div(
                     ],
                     md=6,
                 ),
-            ]
+            ],
+            className="run-shelf",
+            id="loaded-runs",
         ),
     ],
     className="import-page",
@@ -647,6 +684,16 @@ layout = html.Div(
     Output("home-mapping-xrd-hint", "children"),
     Output("home-active-dataset-label", "children"),
     Output("remove-dataset-btn", "children"),
+    Output("paste-title", "children"),
+    Output("paste-help", "children"),
+    Output("paste-queue", "children"),
+    Output("paste-clear", "children"),
+    Output("pending-label", "children"),
+    Output("mapping-tube-label", "children"),
+    Output("mapping-sign-convention-label", "children"),
+    Output("mapping-sign-convention", "options"),
+    Output("mapping-sign-convention-hint", "children"),
+    Output("mapping-temp-scale-confirmed", "label"),
     Input("ui-locale", "data"),
     prevent_initial_call=False,
 )
@@ -655,7 +702,6 @@ def render_home_locale_chrome(locale_data):
     hero = page_header(
         translate_ui(loc, "dash.home.title"),
         translate_ui(loc, "dash.home.caption"),
-        badge=translate_ui(loc, "dash.home.badge"),
     )
     guidance = page_intro("import", locale=loc)
     upload_caption = [
@@ -693,6 +739,16 @@ def render_home_locale_chrome(locale_data):
         translate_ui(loc, "dash.xrd.wavelength_preset.hint"),
         translate_ui(loc, "dash.home.label_active_dataset"),
         translate_ui(loc, "dash.home.btn_remove"),
+        translate_ui(loc, "dash.paste.title"),
+        translate_ui(loc, "dash.paste.help"),
+        translate_ui(loc, "dash.paste.queue"),
+        translate_ui(loc, "dash.paste.clear"),
+        translate_ui(loc, "dash.paste.pending"),
+        translate_ui(loc, "dash.mapping.tube"),
+        translate_ui(loc, "dash.mapping.polarity"),
+        [{"label": translate_ui(loc, f"dash.mapping.{value}"), "value": value} for value in ("exo_up", "endo_up", "unknown")],
+        translate_ui(loc, "dash.mapping.hint"),
+        translate_ui(loc, "dash.mapping.scale"),
     )
 
 
@@ -703,7 +759,111 @@ def render_home_locale_chrome(locale_data):
 )
 def render_home_modality_descriptions(locale_data):
     loc = _loc(locale_data)
-    return [translate_ui(loc, f"dash.home.modality_desc.{token.lower()}") for token in _MODALITY_OPTIONS]
+    return [_modality_desc(loc, token).split(" - ")[0] for token in _MODALITY_OPTIONS]
+
+
+@callback(
+    Output("example-technique", "value"),
+    Output("import-start", "className"),
+    Input("url", "search"),
+)
+def open_example_link(search):
+    technique = parse_qs((search or "").lstrip("?")).get("example", [""])[0].upper()
+    if technique in TECHNIQUES:
+        return technique, "import-start import-start--sample"
+    return "DSC", "import-start"
+
+
+@callback(
+    Output("example-title", "children"),
+    Output("example-jump", "children"),
+    Output("example-variant", "options"),
+    Output("example-source", "children"),
+    Output("example-add", "children"),
+    Output("example-download", "children"),
+    Output("example-compare", "children"),
+    Input("ui-locale", "data"),
+)
+def example_labels(locale):
+    loc = _loc(locale)
+    return (
+        translate_ui(loc, "dash.examples.title"),
+        translate_ui(loc, "dash.examples.jump"),
+        [{"label": translate_ui(loc, "dash.examples.run", run=run), "value": run} for run in ("A", "B")],
+        translate_ui(loc, "dash.examples.synthetic"),
+        translate_ui(loc, "dash.examples.add"),
+        translate_ui(loc, "dash.examples.download"),
+        translate_ui(loc, "dash.examples.compare"),
+    )
+
+
+@callback(
+    Output("example-preview", "figure"),
+    Output("example-caption", "children"),
+    Output("example-compare", "href"),
+    Input("example-technique", "value"),
+    Input("example-variant", "value"),
+    Input("ui-theme", "data"),
+    Input("ui-locale", "data"),
+)
+def preview_example(technique, variant, theme, locale):
+    if technique not in TECHNIQUES or variant not in ("A", "B"):
+        raise dash.exceptions.PreventUpdate
+    figure, caption = example_figure(technique, variant, theme, _loc(locale))
+    return figure, caption, app_href(f"/compare?example={technique}")
+
+
+@callback(
+    Output("example-file", "data"),
+    Input("example-download", "n_clicks"),
+    State("example-technique", "value"),
+    State("example-variant", "value"),
+    prevent_initial_call=True,
+)
+def download_example(clicks, technique, variant):
+    if not clicks or technique not in TECHNIQUES or variant not in ("A", "B"):
+        raise dash.exceptions.PreventUpdate
+    sample = example_run(technique, variant)
+    return dcc.send_bytes(sample.csv, sample.filename)
+
+
+@callback(
+    Output("modality-select-status", "children", allow_duplicate=True),
+    Output("home-refresh", "data", allow_duplicate=True),
+    Input("example-add", "n_clicks"),
+    State("project-id", "data"),
+    State("example-technique", "value"),
+    State("example-variant", "value"),
+    State("home-refresh", "data"),
+    State("ui-locale", "data"),
+    running=[(Output("example-add", "disabled"), True, False)],
+    prevent_initial_call=True,
+)
+def import_example(clicks, project_id, technique, variant, refresh, locale):
+    if not clicks or technique not in TECHNIQUES or variant not in ("A", "B"):
+        raise dash.exceptions.PreventUpdate
+    loc = _loc(locale)
+    if not project_id:
+        return dbc.Alert(translate_ui(loc, "dash.home.prereq_workspace_import_body"), color="warning"), dash.no_update
+    try:
+        dataset = add_example(project_id, technique, variant)
+    except Exception as exc:
+        return dbc.Alert(translate_ui(loc, "dash.home.import_failed", error=str(exc)), color="danger"), dash.no_update
+    label = "Raman" if technique == "RAMAN" else technique
+    return (
+        dbc.Alert(
+            [
+                html.Strong(translate_ui(loc, "dash.home.import_done_title", name=dataset["key"])),
+                html.Div(
+                    dbc.Button(translate_ui(loc, "dash.home.import_done_cta", technique=label),
+                               color="primary", href=app_href(_ANALYSIS_PAGE_PATHS[technique])),
+                    className="ta-import-next",
+                ),
+            ],
+            className="example-success", color="success", dismissable=True,
+        ),
+        int(refresh or 0) + 1,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -864,6 +1024,7 @@ def collect_pending_uploads(contents_list, filenames, pending_files, locale_data
         _, content_string = content.split(",", 1)
         if file_name in existing:
             continue
+        existing.add(file_name)
         pending_files.append({"file_name": file_name, "file_base64": content_string})
         added.append(file_name)
 
@@ -880,6 +1041,37 @@ def collect_pending_uploads(contents_list, filenames, pending_files, locale_data
         pending_files,
         added[0],
     )
+
+
+@callback(
+    Output("paste-error", "children"),
+    Output("paste-text", "value"),
+    Output("upload-status", "children", allow_duplicate=True),
+    Output("pending-upload-files", "data", allow_duplicate=True),
+    Output("pending-file-select", "value", allow_duplicate=True),
+    Input("paste-queue", "n_clicks"),
+    Input("paste-clear", "n_clicks"),
+    State("paste-text", "value"),
+    State("import-selected-modality", "data"),
+    State("pending-upload-files", "data"),
+    State("ui-locale", "data"),
+    prevent_initial_call=True,
+    running=[(Output("paste-queue", "disabled"), True, False)],
+)
+def queue_paste(_add, _clear, text, modality, pending, locale):
+    if dash.ctx.triggered_id == "paste-clear":
+        return "", "", dash.no_update, dash.no_update, dash.no_update
+    loc = _loc(locale)
+    try:
+        item = pasted_file(text, modality, loc)
+    except ValueError as exc:
+        return str(exc), dash.no_update, dash.no_update, dash.no_update, dash.no_update
+    name = item["file_name"]
+    items = list(pending or [])
+    if not any(file["file_name"] == name for file in items):
+        items.append(item)
+    message = dbc.Alert(translate_ui(loc, "dash.home.upload_queued_ok", files=name), color="secondary")
+    return "", "", message, items, name
 
 
 @callback(
@@ -951,14 +1143,14 @@ def build_pending_preview(selected_file, modality, selected_sheet, pending_files
 
     pending = next((item for item in (pending_files or []) if item["file_name"] == selected_file), None)
     if pending is None:
-        raise dash.exceptions.PreventUpdate
+        return empty_result
 
     try:
         preview = build_import_preview(
             pending["file_name"],
             pending["file_base64"],
             modality=modality or None,
-            sheet_name=selected_sheet,
+            sheet_name=selected_sheet if dash.ctx.triggered_id == "mapping-sheet-select" else None,
         )
     except Exception as exc:
         return (
@@ -985,7 +1177,10 @@ def build_pending_preview(selected_file, modality, selected_sheet, pending_files
     if suggested_type not in set(_MODALITY_OPTIONS):
         suggested_type = modality or "DSC"
 
-    preview_rows = preview["preview_rows"]
+    # The original lives in the queue. Avoid re-sending a second copy with
+    # every subsequent review, sheet, and confirmation callback.
+    preview.pop("file_base64")
+    preview_rows = preview.pop("preview_rows")
     table = dataset_table(preview_rows, columns, page_size=min(10, len(preview_rows)), table_id="raw-preview-table")
 
     confidence = (guessed.get("confidence") or {}).get("overall", "review")
@@ -1014,7 +1209,7 @@ def build_pending_preview(selected_file, modality, selected_sheet, pending_files
         table,
         options, _pick(guessed.get("temperature")),
         options, _pick(guessed.get("signal")),
-        options, _pick(guessed.get("time")),
+        options, _pick(guessed.get("time")) if "time" in _MAPPING_FIELDS_BY_MODALITY.get(modality, ()) else _NONE_VALUE,
         # PR-9/PR-13: mass and heating rate stay empty until the user types
         # them; a pre-filled value would be indistinguishable from a real
         # declaration downstream (fabricated β / mass provenance).
@@ -1041,6 +1236,91 @@ def sync_sheet_picker(preview):
     value = (preview or {}).get("sheet_name")
     style = {"display": "block"} if len(sheet_names) > 1 else {"display": "none"}
     return options, value, style
+
+
+def _mapping_error(preview, axis, signal, time):
+    columns = preview.get("columns", [])
+    roles = [axis, signal]
+    if time and time != _NONE_VALUE and "time" in _MAPPING_FIELDS_BY_MODALITY.get(preview.get("modality"), ()):
+        roles.append(time)
+    if not all(role in columns for role in roles):
+        return "dash.home.import_axis_signal_required"
+    if len(set(roles)) != len(roles):
+        return "dash.mapping.distinct"
+    if preview.get("fixed_pair") and [axis, signal] != columns:
+        return "dash.mapping.fixed"
+    return None
+
+
+@callback(
+    Output("mapping-live", "children"),
+    Output("mapping-plotted", "data"),
+    Input("pending-import-preview", "data"),
+    Input("mapping-temp-select", "value"),
+    Input("mapping-signal-select", "value"),
+    Input("mapping-time-select", "value"),
+    Input("ui-theme", "data"),
+    Input("ui-locale", "data"),
+    State("pending-upload-files", "data"),
+    prevent_initial_call=True,
+)
+def preview_mapping(preview, axis, signal, time, theme, locale, pending):
+    if not preview:
+        return None, None
+    loc = _loc(locale)
+    issue = _mapping_error(preview, axis, signal, time)
+    if issue:
+        return dbc.Alert(translate_ui(loc, issue), color="warning"), None
+    name, sheet, modality = preview["file_name"], preview["sheet_name"], preview["modality"]
+    item = next((file for file in pending or [] if file["file_name"] == name), None)
+    if not item:
+        return None, None
+    try:
+        frame = load_raw_preview_dataframe(name, decode_base64_content(item["file_base64"]), sheet, modality)
+        data = mapped_signal(frame, axis, signal)
+    except (KeyError, ValueError, TypeError) as exc:
+        return dbc.Alert(translate_ui(loc, "dash.home.preview_failed", error=str(exc)), color="danger"), None
+    if not data:
+        return dbc.Alert(translate_ui(loc, "dash.mapping.numeric"), color="warning"), None
+    data["skipped"] += preview.get("bad_lines", 0)
+    return mapping_plot(data, axis, signal, modality, theme, loc), [name, sheet, modality, axis, signal, time]
+
+
+# Never let a new selection advance using the previous plot while a server
+# round trip is in flight. Keep a failed preview reachable for its error text.
+clientside_callback(
+    """
+    function(name, paste, preview, modality, sheet, axis, signal, time, plotted) {
+        const current = preview && preview.file_name === name && preview.modality === modality;
+        const mapped = [name, sheet, modality, axis, signal, time];
+        return [!name || !!(paste || '').trim(), !current,
+                !current || !plotted || !mapped.every((v, i) => (v ?? null) === plotted[i]),
+                !!preview?.fixed_pair, !!preview?.fixed_pair];
+    }
+    """,
+    Output("step2-next-btn", "disabled"),
+    Output("step3-next-btn", "disabled"),
+    Output("step4-next-btn", "disabled"),
+    Output("mapping-temp-select", "disabled"),
+    Output("mapping-signal-select", "disabled"),
+    Input("pending-file-select", "value"),
+    Input("paste-text", "value"),
+    Input("pending-import-preview", "data"),
+    Input("import-selected-modality", "data"),
+    Input("mapping-sheet-select", "value"),
+    Input("mapping-temp-select", "value"),
+    Input("mapping-signal-select", "value"),
+    Input("mapping-time-select", "value"),
+    Input("mapping-plotted", "data"),
+)
+
+clientside_callback(
+    "() => false",
+    Output("mapping-temp-scale-confirmed", "value"),
+    Input("pending-import-preview", "data"),
+    Input("mapping-temp-select", "value"),
+    prevent_initial_call=True,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1094,10 +1374,6 @@ def build_review_data(
     warnings = guessed.get("warnings") or []
     if "time" not in _MAPPING_FIELDS_BY_MODALITY.get(modality.upper(), {"time"}):
         time_col = None
-
-    # Unit review
-    detected_x_unit = guessed.get("inferred_signal_unit", "unknown")
-    columns = preview.get("columns", [])
 
     # Build review display
     unit_rows = []
@@ -1399,12 +1675,17 @@ def import_with_mapping(
             dash.no_update,
         )
 
-    available_columns = set(preview.get("columns", []))
-    if temp_col not in available_columns or signal_col not in available_columns:
+    pending = next((item for item in pending_files or [] if item["file_name"] == selected_file), None)
+    issue = _mapping_error(preview, temp_col, signal_col, time_col)
+    if (not pending or selected_file != preview.get("file_name") or modality != preview.get("modality")
+            or (sheet_name or None) != preview.get("sheet_name")):
+        issue = "dash.home.import_mapping_stale"
+    if issue:
+        feedback = dbc.Alert(translate_ui(loc, issue), color="warning")
         return (
-            dbc.Alert(translate_ui(loc, "dash.home.import_mapping_stale"), color="secondary", className="ta-palette-alert"),
+            feedback,
             dash.no_update, dash.no_update, dash.no_update, dash.no_update,
-            dbc.Alert(translate_ui(loc, "dash.home.import_mapping_stale"), color="secondary", className="ta-palette-alert"),
+            feedback,
             dash.no_update,
         )
 
@@ -1436,7 +1717,7 @@ def import_with_mapping(
                 parsed=(preview or {}).get("xrd_wavelength_angstrom"),
             )
     metadata = {
-        "sample_name": sample_name or "Unknown",
+        "sample_name": (sample_name or "").strip(),
         "sample_mass": float(sample_mass) if sample_mass not in (None, "", 0, 0.0) else None,
         "heating_rate": float(heating_rate) if data_type not in {"XRD", "FTIR", "RAMAN"} and heating_rate not in (None, "", 0, 0.0) else None,
         # PR-9: provenance. Only an explicitly entered rate is trusted for
@@ -1452,6 +1733,8 @@ def import_with_mapping(
         # PR-10: explicit user confirmation releases the K-vs-°C scale gate.
         "temperature_scale_confirmed": bool(temp_scale_confirmed),
     }
+    if pending.get("source") == "paste":
+        metadata["input_source"] = "paste"
     column_mapping = {
         "temperature": temp_col,
         "signal": signal_col,
@@ -1463,7 +1746,7 @@ def import_with_mapping(
         result = api_dataset_import(
             project_id,
             preview["file_name"],
-            preview["file_base64"],
+            pending["file_base64"],
             data_type=data_type,
             column_mapping=column_mapping,
             metadata=metadata,
@@ -1716,7 +1999,7 @@ def load_active_dataset_detail(project_id, dataset_key, _refresh, ui_theme, loca
                 className="mb-3",
             ),
             html.H6(translate_ui(loc, "dash.home.detail_quick_view"), className="mb-2"),
-            quick_plot(rows, detail, ui_theme=ui_theme),
+            html.Div(quick_plot(rows, detail, ui_theme=ui_theme), className="ms-figure-host"),
         ]
     )
 

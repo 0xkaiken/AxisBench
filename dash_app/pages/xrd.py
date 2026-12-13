@@ -19,11 +19,8 @@ from dash_app.components.analysis_boilerplate import (
 )
 from dash_app.components.analysis_page import (
     analysis_page_stores,
-    capture_result_figure_from_layout,
     register_result_figure_from_layout_children,
     dataset_selection_card,
-    dataset_selector_block,
-    eligible_datasets,
     empty_result_msg,
     execute_card,
     interpret_run_result,
@@ -36,7 +33,8 @@ from dash_app.components.analysis_page import (
     result_placeholder_card,
     workflow_template_card,
 )
-from dash_app.components.chrome import page_header
+from dash_app.components.analysis_selection import analysis_result_column, register_analysis_selection
+from dash_app.components.chrome import PageLabels, page_header
 from dash_app.components.page_guidance import page_intro
 from dash_app.components.import_messages import dataset_status_label, friendly_messages
 from dash_app.components.formula import formula_component
@@ -109,6 +107,7 @@ from dash_app.theme import normalize_ui_theme
 from utils.i18n import normalize_ui_locale, translate_ui
 
 dash.register_page(__name__, path="/xrd", title="XRD Analysis - AxisBench")
+_labels = PageLabels()
 
 _XRD_TEMPLATE_IDS = list(xrd_template_ids())
 # Streamlit-era template list shape + static select options (tests / external imports).
@@ -746,7 +745,7 @@ def _left_tabs() -> dbc.Tabs:
 
 
 layout = html.Div(
-    analysis_page_stores("xrd-refresh", "xrd-latest-result-id")
+    analysis_page_stores("xrd")
     + [
         dcc.Store(id="xrd-figure-captured", data={}),
         dcc.Store(id="xrd-figure-artifact-refresh", data=0),
@@ -764,11 +763,12 @@ layout = html.Div(
         dbc.Row(
             [
                 dbc.Col([_left_tabs()], md=4),
-                dbc.Col(
+                analysis_result_column(
+                    "xrd",
                     [
                         _xrd_result_section(result_placeholder_card("xrd-result-analysis-summary"), role="context"),
                         _xrd_result_section(html.Div(id="xrd-result-metrics", className="mb-0"), role="context"),
-                        _xrd_result_section(html.Div(id="xrd-result-quality", className="mb-0"), role="support"),
+                        _xrd_result_section(html.Div(id="xrd-result-quality", tabIndex=-1, className="mb-0"), role="support"),
                         _xrd_result_section(
                             build_figure_artifact_surface(
                                 "xrd",
@@ -779,8 +779,8 @@ layout = html.Div(
                         ),
                         _xrd_result_section(html.Div(id="xrd-result-top-match", className="mb-0"), role="support"),
                         _xrd_result_section(html.Div(id="xrd-result-candidate-cards", className="mb-0"), role="support"),
-                        _xrd_result_section(html.Div(id="xrd-result-table", className="mb-0"), role="support"),
-                        _xrd_result_section(html.Div(id="xrd-result-processing", className="mb-0"), role="support"),
+                        _xrd_result_section(html.Div(id="xrd-result-table", tabIndex=-1, className="mb-0"), role="support"),
+                        _xrd_result_section(html.Div(id="xrd-result-processing", tabIndex=-1, className="mb-0"), role="support"),
                         _xrd_result_section(html.Div(id="xrd-result-raw-metadata", className="mb-0"), role="support"),
                         _xrd_result_section(
                             build_literature_compare_card(
@@ -791,8 +791,6 @@ layout = html.Div(
                             role="secondary",
                         ),
                     ],
-                    md=8,
-                    className="ms-results-surface",
                 ),
             ]
         ),
@@ -844,11 +842,10 @@ def render_xrd_locale_chrome(locale_data, template_id):
     )
 
 
-@callback(
+@_labels.section(
     Output("xrd-tab-setup-shell", "label"),
     Output("xrd-tab-processing-shell", "label"),
     Output("xrd-tab-run-shell", "label"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_tab_chrome(locale_data):
     loc = _loc(locale_data)
@@ -859,10 +856,9 @@ def render_xrd_tab_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("xrd-workflow-guide-title", "children"),
     Output("xrd-workflow-guide-body", "children"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_workflow_guide_chrome(locale_data):
     loc = _loc(locale_data)
@@ -884,10 +880,9 @@ def render_xrd_workflow_guide_chrome(locale_data):
     return translate_ui(loc, f"{pfx}.title"), body
 
 
-@callback(
+@_labels.section(
     Output("xrd-raw-quality-card-title", "children"),
     Output("xrd-raw-quality-card-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_raw_quality_chrome(locale_data):
     loc = _loc(locale_data)
@@ -936,41 +931,14 @@ def render_xrd_raw_quality_panel(project_id, dataset_key, _refresh, locale_data)
 # --- Dataset + setup review ---
 
 
-@callback(
-    Output("xrd-dataset-selector-area", "children"),
-    Output("xrd-run-btn", "disabled"),
-    Input("project-id", "data"),
-    Input("xrd-refresh", "data"),
-    Input("ui-locale", "data"),
-)
-def load_eligible_datasets(project_id, _refresh, locale_data):
-    loc = _loc(locale_data)
-    if not project_id:
-        return html.P(translate_ui(loc, "dash.analysis.workspace_inactive"), className="text-muted"), True
-    from dash_app.api_client import workspace_datasets
-
-    try:
-        payload = workspace_datasets(project_id)
-    except Exception as exc:
-        return dbc.Alert(translate_ui(loc, "dash.analysis.error_loading_datasets", error=str(exc)), color="danger"), True
-    all_datasets = payload.get("datasets", [])
-    return dataset_selector_block(
-        selector_id="xrd-dataset-select",
-        empty_msg=translate_ui(loc, "dash.analysis.xrd.empty_import"),
-        eligible=eligible_datasets(all_datasets, _XRD_ELIGIBLE_TYPES),
-        all_datasets=all_datasets,
-        eligible_types=_XRD_ELIGIBLE_TYPES,
-        active_dataset=payload.get("active_dataset"),
-        locale_data=locale_data,
-    ), False
+register_analysis_selection("XRD", _XRD_ELIGIBLE_TYPES)
 
 
-@callback(
+@_labels.section(
     Output("xrd-setup-review-title", "children"),
     Output("xrd-setup-review-hint", "children"),
     Output("xrd-review-axis-ok", "label"),
     Output("xrd-review-wavelength-label", "children"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_setup_review_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1078,7 +1046,7 @@ def xrd_on_template_change(template_id, draft, undo_stack, redo_stack, hist_hydr
 # --- Presets (Raman pattern) ---
 
 
-@callback(
+@_labels.section(
     Output("xrd-preset-card-title", "children"),
     Output("xrd-preset-help", "children"),
     Output("xrd-preset-select-label", "children"),
@@ -1089,7 +1057,6 @@ def xrd_on_template_change(template_id, draft, undo_stack, redo_stack, hist_hydr
     Output("xrd-preset-save-btn", "children"),
     Output("xrd-preset-saveas-btn", "children"),
     Output("xrd-preset-save-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_preset_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1330,13 +1297,12 @@ def render_xrd_preset_dirty_flag(locale_data, template_id, draft, snapshot):
 # --- Processing chrome, hydrate, sync, history, run ---
 
 
-@callback(
+@_labels.section(
     Output("xrd-processing-history-title", "children"),
     Output("xrd-processing-history-hint", "children"),
     Output("xrd-processing-undo-btn", "children"),
     Output("xrd-processing-redo-btn", "children"),
     Output("xrd-processing-reset-btn", "children"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_processing_history_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1349,7 +1315,7 @@ def render_xrd_processing_history_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("xrd-axis-card-title", "children"),
     Output("xrd-axis-card-hint", "children"),
     Output("xrd-axis-sort", "label"),
@@ -1415,7 +1381,6 @@ def render_xrd_processing_history_chrome(locale_data):
     Output("xrd-plot-xlock", "label"),
     Output("xrd-plot-ylock", "label"),
     Output("xrd-plot-logy", "label"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_processing_cards_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1880,7 +1845,7 @@ def toggle_xrd_processing_history_buttons(undo_stack, redo_stack):
 @callback(
     Output("xrd-run-status", "children"),
     Output("xrd-refresh", "data", allow_duplicate=True),
-    Output("xrd-latest-result-id", "data", allow_duplicate=True),
+    Output("xrd-new-result-id", "data"),
     Output("workspace-refresh", "data", allow_duplicate=True),
     Input("xrd-run-btn", "n_clicks"),
     State("project-id", "data"),
@@ -2492,7 +2457,6 @@ def display_xrd_result(result_id, _refresh, locale_data, project_id):
     proc_extra.extend(
         [
             html.P(translate_ui(loc, "dash.analysis.xrd.qualitative_notice")),
-            html.P(translate_ui(loc, "dash.analysis.xrd.peak_detection", detail=processing.get("analysis_steps", {}).get("peak_detection", {})), className="mb-0"),
             html.P(
                 translate_ui(loc, "dash.analysis.xrd.processing.match_metric", raw=str(method_context.get("xrd_match_metric") or "")),
                 className="small text-muted mb-0",
@@ -2500,7 +2464,9 @@ def display_xrd_result(result_id, _refresh, locale_data, project_id):
         ]
     )
     proc_view = html.Div(
-        processing_details_section(processing, extra_lines=proc_extra, locale_data=locale_data),
+        processing_details_section(
+            processing, recipe=detail.get("recipe"), result_id=result_id, extra_lines=proc_extra, locale_data=locale_data,
+        ),
         className="xrd-processing-details-wrap",
     )
     opts = [{"label": f"#{i + 1} {_display_candidate_name(r, loc)[:48]}", "value": i} for i, r in enumerate(rows) if isinstance(r, dict)]
@@ -2716,11 +2682,10 @@ def _xrd_primary_report_figure_label(dataset_key: str | None, result_id: str | N
     return primary_report_figure_label("XRD", dataset_key, result_id)
 
 
-@callback(
+@_labels.section(
     Output("xrd-figure-save-snapshot-btn", "children"),
     Output("xrd-figure-use-report-btn", "children"),
     Output("xrd-figure-artifacts-summary", "children"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_figure_artifact_button_labels(locale_data):
     loc = _loc(locale_data)
@@ -2875,24 +2840,6 @@ def xrd_figure_snapshot_or_report_figure(snap_clicks, report_clicks, latest_resu
 
 
 @callback(
-    Output("xrd-figure-captured", "data"),
-    Input("xrd-latest-result-id", "data"),
-    Input("project-id", "data"),
-    Input("xrd-result-figure", "children"),
-    State("xrd-figure-captured", "data"),
-    prevent_initial_call=True,
-)
-def capture_xrd_figure(result_id, project_id, figure_children, captured):
-    return capture_result_figure_from_layout(
-        result_id=result_id,
-        project_id=project_id,
-        figure_children=figure_children,
-        captured=captured,
-        analysis_type="XRD",
-    )
-
-
-@callback(
     Output("xrd-review-wavelength", "value", allow_duplicate=True),
     Output("xrd-review-wavelength-preset", "value"),
     Input("xrd-review-wavelength-preset", "value"),
@@ -2907,11 +2854,13 @@ def sync_xrd_review_tube(tube, value):
     return dash.no_update, tube_for_wavelength(value)
 
 
-@callback(
+@_labels.section(
     Output("xrd-review-wavelength-preset", "options"),
     Output("xrd-review-wavelength-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_xrd_review_tube_locale(locale_data):
     loc = _loc(locale_data)
     return xrd_tube_options(loc), translate_ui(loc, "dash.xrd.wavelength_preset.hint")
+
+
+_labels.register()

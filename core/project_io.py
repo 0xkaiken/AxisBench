@@ -20,6 +20,7 @@ import copy
 import hashlib
 import io
 import json
+import math
 import re
 import zipfile
 from datetime import datetime
@@ -29,7 +30,8 @@ from typing import Any, Mapping
 import numpy as np
 import pandas as pd
 
-from core.data_io import ThermalDataset
+from core.data_io import ThermalDataset, canonical_frame_csv
+from core.modalities import analysis_state_key, stable_analysis_types
 from core.preset_store import (
     PRESETS_ARCHIVE_FORMAT,
     PRESETS_ARCHIVE_VERSION,
@@ -69,8 +71,12 @@ MAX_PROJECT_ARCHIVE_MEMBERS = 4096
 # Derived curve keys exported per analysis-state member when the caller
 # opts in via ``save_project_archive(..., include_derived_curves=True)``.
 _DERIVED_CURVE_KEYS = {
-    "dsc": ("smoothed", "baseline", "corrected"),
+    "dsc": ("smoothed", "baseline", "corrected", "dtg"),
     "tga": ("smoothed", "dtg", "dtg_per_min"),
+    "dta": ("axis", "smoothed", "baseline", "corrected"),
+    "ftir": ("axis", "smoothed", "baseline", "corrected", "normalized"),
+    "raman": ("axis", "smoothed", "baseline", "corrected", "normalized"),
+    "xrd": ("axis", "smoothed", "baseline", "corrected"),
 }
 
 
@@ -92,10 +98,7 @@ def serialize_project(
         "updated_at": datetime.now().isoformat(timespec="seconds"),
         "active_dataset": session_state.get("active_dataset"),
         "datasets": [],
-        "analysis_states": {
-            "dsc": {},
-            "tga": {},
-        },
+        "analysis_states": {kind.lower(): {} for kind in stable_analysis_types()},
         "figure_files": {},
         "branding": _serialize_branding(session_state.get("branding", {})),
         "comparison_workspace": copy.deepcopy(session_state.get("comparison_workspace", {})),
@@ -106,7 +109,7 @@ def serialize_project(
     curve_files: dict[str, bytes] = {}
     for index, (dataset_key, dataset) in enumerate(datasets.items(), start=1):
         archive_path = f"datasets/{index:02d}_{_slugify(dataset_key)}.csv"
-        dataset_csv[archive_path] = dataset.data.to_csv(index=False).encode("utf-8")
+        dataset_csv[archive_path] = canonical_frame_csv(dataset.data).encode("utf-8")
 
         # Raw bytes live on the dedicated ThermalDataset.raw_bytes attribute —
         # never in dataset.metadata (which is JSON-serialized into manifest).
@@ -134,26 +137,17 @@ def serialize_project(
             }
         )
 
-        dsc_state_key = f"dsc_state_{dataset_key}"
-        if dsc_state_key in session_state:
-            dsc_payload = _serialize_dsc_state(session_state[dsc_state_key])
-            manifest["analysis_states"]["dsc"][dataset_key] = dsc_payload
+        for kind, entries in manifest["analysis_states"].items():
+            live = session_state.get(analysis_state_key(kind, dataset_key))
+            if live is None:
+                continue
+            entry = serialize_analysis_state(kind, live)
+            entries[dataset_key] = entry
             if include_derived_curves:
-                curve_csv = _derived_curve_csv("dsc", dsc_payload)
+                curve_csv = _derived_curve_csv(kind, entry)
                 if curve_csv is not None:
-                    curve_path = f"curves/dsc_{index:02d}_{_slugify(dataset_key)}.csv"
-                    dsc_payload["curve_file"] = curve_path
-                    curve_files[curve_path] = curve_csv
-
-        tga_state_key = f"tga_state_{dataset_key}"
-        if tga_state_key in session_state:
-            tga_payload = _serialize_tga_state(session_state[tga_state_key])
-            manifest["analysis_states"]["tga"][dataset_key] = tga_payload
-            if include_derived_curves:
-                curve_csv = _derived_curve_csv("tga", tga_payload)
-                if curve_csv is not None:
-                    curve_path = f"curves/tga_{index:02d}_{_slugify(dataset_key)}.csv"
-                    tga_payload["curve_file"] = curve_path
+                    curve_path = f"curves/{kind}_{index:02d}_{_slugify(dataset_key)}.csv"
+                    entry["curve_file"] = curve_path
                     curve_files[curve_path] = curve_csv
 
     figure_bytes: dict[str, bytes] = {}
@@ -217,7 +211,7 @@ def deserialize_project(
                 raise ValueError(f"Missing raw source file in archive: {raw_file}")
             raw_bytes = archive_members[raw_file]
 
-        data = pd.read_csv(io.BytesIO(archive_members[archive_path]))
+        data = pd.read_csv(io.BytesIO(archive_members[archive_path]), float_precision="round_trip")
         restored_metadata = entry.get("metadata", {})
         restored_raw_convention = str(restored_metadata.get("raw_signal_convention") or "").strip().lower()
         datasets[dataset_key] = ThermalDataset(
@@ -257,16 +251,54 @@ def deserialize_project(
     }
 
     analysis_states = manifest.get("analysis_states") or {}
-    for dataset_key, payload in (analysis_states.get("dsc") or {}).items():
-        restored_state = _deserialize_dsc_state(payload)
-        _attach_derived_curves(restored_state, payload, archive_members)
-        state[f"dsc_state_{dataset_key}"] = restored_state
-    for dataset_key, payload in (analysis_states.get("tga") or {}).items():
-        restored_state = _deserialize_tga_state(payload)
-        _attach_derived_curves(restored_state, payload, archive_members)
-        state[f"tga_state_{dataset_key}"] = restored_state
+    if not isinstance(analysis_states, dict):
+        raise ValueError("Invalid analysis_states in project manifest.")
+    for kind in stable_analysis_types():
+        entries = analysis_states.get(kind.lower()) or {}
+        if not isinstance(entries, dict):
+            raise ValueError(f"Invalid {kind} analysis states in project manifest.")
+        for dataset_key, payload in entries.items():
+            if dataset_key not in datasets:
+                raise ValueError(f"Missing dataset for {kind} analysis: {dataset_key}")
+            restored_state = deserialize_analysis_state(kind, payload)
+            _attach_derived_curves(restored_state, payload, archive_members)
+            state[analysis_state_key(kind, dataset_key)] = restored_state
 
+    restore_method_declarations(state)
     return state
+
+
+def restore_method_declarations(state: Mapping[str, Any]) -> None:
+    """Older snapshots kept the declared method only in the result recipe."""
+    results = state.get("results")
+    if not isinstance(results, dict):
+        return
+    for record in results.values():
+        if not isinstance(record, dict) or record.get("analysis_type") not in stable_analysis_types():
+            continue
+        key = record.get("dataset_key")
+        recipe = record.get("recipe")
+        if not isinstance(recipe, dict) or recipe.get("dataset_key") != key:
+            continue
+        if recipe.get("analysis_type") != record["analysis_type"]:
+            continue
+        parameters = recipe.get("parameters")
+        declared = parameters.get("method_context") if isinstance(parameters, dict) else None
+        processing = record.get("processing")
+        if not isinstance(declared, dict) or not isinstance(processing, dict):
+            continue
+        processing.setdefault("declared_method_context", copy.deepcopy(declared))
+        # Replays share a dataset key, but only one execution owns its curves.
+        working = state.get(analysis_state_key(record["analysis_type"], key)) or {}
+        live = working.get("processing") if isinstance(working, dict) else None
+        if not isinstance(live, dict) or "declared_method_context" in live:
+            continue
+        saved_context, live_context = processing.get("method_context"), live.get("method_context")
+        if not isinstance(saved_context, dict) or not isinstance(live_context, dict):
+            continue
+        run = saved_context.get("batch_run_id")
+        if run and run == live_context.get("batch_run_id"):
+            live["declared_method_context"] = copy.deepcopy(declared)
 
 
 def save_project_archive(
@@ -565,13 +597,13 @@ def _derived_curve_csv(analysis_type: str, state_payload: Mapping[str, Any]) -> 
     columns: dict[str, np.ndarray] = {}
     for name in _DERIVED_CURVE_KEYS.get(analysis_type, ()):
         values = state_payload.get(name)
-        if values is not None:
+        if values is not None and len(values):
             columns[name] = np.asarray(values, dtype=float)
-    if not columns:
+    if not columns or columns.keys() == {"axis"}:
         return None
     if len({len(arr) for arr in columns.values()}) != 1:
         return None
-    return pd.DataFrame(columns).to_csv(index=False).encode("utf-8")
+    return canonical_frame_csv(pd.DataFrame(columns)).encode("utf-8")
 
 
 def _attach_derived_curves(
@@ -585,11 +617,65 @@ def _attach_derived_curves(
         return
     if curve_file not in archive_members:
         raise ValueError(f"Missing derived-curve file in archive: {curve_file}")
-    curve_frame = pd.read_csv(io.BytesIO(archive_members[curve_file]))
+    curve_frame = pd.read_csv(io.BytesIO(archive_members[curve_file]), float_precision="round_trip")
     restored_state["curve_file"] = curve_file
     restored_state["derived_curves"] = {
         column: curve_frame[column].to_numpy(dtype=float) for column in curve_frame.columns
     }
+
+
+def _json_values(value: Any) -> Any:
+    """Normalize nested diagnostics and NumPy values; a gap stays a gap, never zero."""
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    elif isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _json_values(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_values(item) for item in value]
+    return value
+
+
+def serialize_analysis_state(analysis_type: str, state: Mapping[str, Any]) -> dict[str, Any]:
+    """One JSON representation for archive entries and crash recovery."""
+    kind = analysis_type.upper()
+    # A previous export's extra CSV is not the current processing state.
+    excluded = {"processor", "tga_result", "curve_file", "derived_curves"}
+    payload = {key: value for key, value in state.items() if key not in excluded}
+    if kind in {"DSC", "DTA"}:
+        payload.update(_serialize_dsc_state(state))
+    elif kind == "TGA":
+        payload.update(_serialize_tga_state(state))
+    return _json_values(payload)
+
+
+def deserialize_analysis_state(analysis_type: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Restore thermal events and arrays, keeping the effective axis and processing context."""
+    if not isinstance(payload, Mapping):
+        raise ValueError(f"Invalid {analysis_type} analysis state.")
+    kind = analysis_type.upper()
+    excluded = {"processor", "tga_result", "curve_file", "derived_curves"}
+    if kind == "TGA":
+        excluded.update({
+            "steps", "summary", "dtg_peaks", "result_metadata", "residual_mass_points",
+            "dtg_per_min_basis", "dtg_per_min_withheld_reason",
+        })
+    try:
+        if kind in {"DSC", "DTA"}:
+            restored = _deserialize_dsc_state(payload)
+        elif kind == "TGA":
+            restored = _deserialize_tga_state(payload)
+        else:
+            restored = {}
+        for key, value in payload.items():
+            if key not in excluded and key not in restored:
+                restored[key] = copy.deepcopy(value)
+    except (KeyError, AttributeError, TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid {analysis_type} analysis state.") from exc
+    return restored
 
 
 def _serialize_dsc_state(state: Mapping[str, Any]) -> dict[str, Any]:
@@ -610,6 +696,7 @@ def _deserialize_dsc_state(payload: Mapping[str, Any]) -> dict[str, Any]:
         "smoothed": _list_to_array(payload.get("smoothed")),
         "baseline": _list_to_array(payload.get("baseline")),
         "corrected": _list_to_array(payload.get("corrected")),
+        "dtg": _list_to_array(payload.get("dtg")),
         "peaks": [thermal_peak_from_dict(item) for item in payload.get("peaks", [])],
         "glass_transitions": [
             glass_transition_from_dict(item)
@@ -625,7 +712,7 @@ def _serialize_tga_state(state: Mapping[str, Any]) -> dict[str, Any]:
     steps = []
     summary = {}
     residual_mass_points = []
-    dtg_per_min = None
+    dtg_per_min = _array_to_list(state.get("dtg_per_min"))
     dtg_per_min_basis = "not_computed"
     dtg_per_min_withheld_reason = None
     if result is not None:
@@ -647,8 +734,10 @@ def _serialize_tga_state(state: Mapping[str, Any]) -> dict[str, Any]:
         dtg_per_min_basis = getattr(result, "dtg_per_min_basis", "not_computed")
         dtg_per_min_withheld_reason = getattr(result, "dtg_per_min_withheld_reason", None)
     return {
-        "smoothed": _array_to_list(state.get("smoothed")),
-        "dtg": _array_to_list(state.get("dtg")),
+        "smoothed": _array_to_list(state.get("smoothed", getattr(result, "smoothed_signal", None))),
+        "dtg": _array_to_list(state.get("dtg", getattr(result, "dtg_signal", None))),
+        "dtg_peaks": [thermal_peak_to_dict(peak) for peak in getattr(result, "dtg_peaks", [])],
+        "result_metadata": getattr(result, "metadata", {}),
         "steps": steps,
         "summary": summary,
         "processing": copy.deepcopy(state.get("processing", {})),
@@ -667,7 +756,7 @@ def _deserialize_tga_state(payload: Mapping[str, Any]) -> dict[str, Any]:
     dtg_per_min = _list_to_array(payload.get("dtg_per_min"))
     residual_mass_points = [
         ResidualMassPoint(
-            target_temperature=float(item.get("target_temperature", float("nan"))),
+            target_temperature=float(item["target_temperature"]) if item.get("target_temperature") is not None else float("nan"),
             residual_mass_percent=(
                 float(item["residual_mass_percent"])
                 if item.get("residual_mass_percent") is not None
@@ -686,12 +775,12 @@ def _deserialize_tga_state(payload: Mapping[str, Any]) -> dict[str, Any]:
     if smoothed is not None and dtg is not None and summary:
         tga_result = TGAResult(
             steps=steps,
-            dtg_peaks=[],
+            dtg_peaks=[thermal_peak_from_dict(item) for item in payload.get("dtg_peaks", [])],
             dtg_signal=dtg,
             smoothed_signal=smoothed,
             total_mass_loss_percent=float(summary.get("total_mass_loss_percent", 0.0)),
             residue_percent=float(summary.get("residue_percent", 0.0)),
-            metadata={},
+            metadata=copy.deepcopy(payload.get("result_metadata") or {}),
             residual_mass_points=residual_mass_points,
             dtg_per_min=dtg_per_min,
             dtg_per_min_basis=str(payload.get("dtg_per_min_basis") or "not_computed"),

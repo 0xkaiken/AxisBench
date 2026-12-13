@@ -102,36 +102,35 @@
   <section class="hero" id="top">
     <div class="wrap hero__inner">
       <div class="hero__copy">
-        <p class="hero__eyebrow enter" style="--d:0ms">
+        <p class="hero__eyebrow">
           <span class="fam fam--thermal">DSC</span><span class="fam fam--thermal">TGA</span><span class="fam fam--thermal">DTA</span><span class="fam fam--spectral">FTIR</span><span class="fam fam--spectral">Raman</span><span class="fam fam--diffraction">XRD</span>
         </p>
-        <h1 class="hero__title enter" style="--d:80ms">Every peak, traced to its <span class="pixel hero__source">source.</span></h1>
-        <p class="hero__sub enter" style="--d:160ms">Open-source workbench for thermal, spectral and diffraction data. Reports cite the literature they rely on.</p>
-        <div class="hero__ctas enter" style="--d:240ms">
+        <h1 class="hero__title">Every peak,<br>traced to its <span class="pixel hero__source">source.</span></h1>
+        <p class="hero__sub">Analyze thermal, spectral and diffraction data, compare runs and cite your sources in one open-source workbench.</p>
+        <div class="hero__ctas">
           <a class="btn btn--ink btn--lg" href="/app/">Open AxisBench <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/></svg></a>
-          <a class="btn btn--ghost btn--lg" href="#workflow">See the workflow</a>
+          <button class="btn btn--ghost btn--lg" type="button" data-inspect="0" aria-haspopup="dialog">Try a sample</button>
         </div>
       </div>
 
-      <figure class="hero__figure enter" style="--d:200ms">
+      <figure class="hero__figure">
         <div class="rec" data-recorder>
           <div class="rec__head">
-            <span class="rec__live"><span class="pulse"></span>6-channel recorder</span>
-            <span class="rec__note">Synthetic traces, not measured data</span>
-            <span class="rec__acq tnum" data-acq>Acquiring</span>
+            <span class="rec__live">Trace explorer</span>
+            <span class="rec__note">Synthetic data</span>
           </div>
           <div class="rec__body" data-rec-body></div>
           <div class="rec__foot">
             <span class="legend"><i style="background:var(--thermal)"></i>Thermal</span>
             <span class="legend"><i style="background:var(--spectral)"></i>Spectral</span>
             <span class="legend"><i style="background:var(--diffraction)"></i>Diffraction</span>
-            <span class="rec__hint">Hover a channel to inspect</span>
+            <span class="rec__hint">Select a trace to measure</span>
           </div>
         </div>
-        <figcaption class="figcap"><span>Fig. 0</span>Six techniques, one project, one time axis for every decision.</figcaption>
+        <figcaption class="figcap">Select a trace to measure a change or download its data.</figcaption>
       </figure>
     </div>
-    <img class="hero__art" src="/landing/art/hero-range.png" alt="" width="1440" height="258" aria-hidden="true">
+    <img class="hero__art" src="/landing/art/hero-range.png" alt="" width="1440" height="258" fetchpriority="high" aria-hidden="true">
   </section>
 
   <!-- Spec band -->
@@ -230,12 +229,12 @@
     <div class="wrap">
       <div class="section-head reveal">
         <p class="eyebrow"><i class="eyebrow__mark" aria-hidden="true"></i>03 · Techniques</p>
-        <h2 class="h2">Modality-aware, not one size fits all.</h2>
+        <h2 class="h2">What does your instrument measure?</h2>
         <p class="lede">Thermal, spectral and diffraction data ask different questions. Each technique gets its own axes, workflow and result tables.</p>
       </div>
       <div class="tech reveal">
         <div class="tech__list" role="tablist" aria-label="Techniques" data-tech-list></div>
-        <div class="tech__panel" role="tabpanel" data-tech-panel>
+        <div class="tech__panel" id="tech-panel" role="tabpanel" data-tech-panel>
           <div class="tech__plot">
             <svg viewBox="0 0 800 320" preserveAspectRatio="none" data-tech-svg aria-hidden="true"></svg>
             <div class="tech__axis" data-tech-axis></div>
@@ -244,6 +243,7 @@
             <p class="tech__what" data-tech-what></p>
             <ul class="tech__bullets" data-tech-bullets></ul>
           </div>
+          <button class="btn btn--ghost tech__sample" type="button" data-inspect="0" aria-haspopup="dialog">Measure this sample</button>
         </div>
       </div>
     </div>
@@ -474,6 +474,34 @@
   </section>
 
 </main>
+
+<dialog class="probe" aria-labelledby="probe-title" aria-describedby="probe-note" data-probe>
+  <div class="probe__heading">
+    <h2 id="probe-title"></h2>
+    <form method="dialog"><button class="btn btn--ghost btn--sm" autofocus>Close</button></form>
+  </div>
+  <p id="probe-note">Synthetic data. Move the markers to compare two samples on the curve.</p>
+  <p role="status" data-probe-status></p>
+  <div data-probe-instrument hidden>
+    <div class="probe__units"><span data-y-title></span><span data-probe-count></span></div>
+    <div class="probe__plot" data-probe-plot>
+      <svg viewBox="0 0 800 260" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+      <div class="probe__interval"></div>
+      <div class="probe__pin" data-pin="A"><span>A</span></div>
+      <div class="probe__pin" data-pin="B"><span>B</span></div>
+    </div>
+    <div class="tech__axis" data-probe-axis></div>
+    <div class="probe__readings">
+      <label>Marker A <output data-reading="A"></output><input type="range" aria-label="Marker A" min="0" step="1"></label>
+      <label>Marker B <output data-reading="B"></output><input type="range" aria-label="Marker B" min="0" step="1"></label>
+      <div class="probe__delta" aria-live="polite">Change (B &minus; A)<strong data-delta-y></strong><span data-delta-x></span></div>
+    </div>
+  </div>
+  <div class="probe__actions">
+    <a class="btn btn--ghost" href="/landing/examples/dsc.csv" download data-probe-download>Download CSV</a>
+    <a class="btn btn--ink" href="/app/?example=DSC" data-probe-open>Open in AxisBench</a>
+  </div>
+</dialog>
 
 <img class="seam seam--footer" src="/landing/art/seam-down.png" alt="" aria-hidden="true">
 <footer class="footer">

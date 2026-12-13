@@ -278,7 +278,7 @@ layout = html.Div(
                                     className="mb-4",
                                 ),
                                 dbc.Card(
-                                    dbc.CardBody(html.Div(id="deconvolution-result-figure")),
+                                    dbc.CardBody(html.Div(id="deconvolution-result-figure", className="ms-figure-host")),
                                     className="mb-4",
                                 ),
                                 dbc.Card(
@@ -286,7 +286,7 @@ layout = html.Div(
                                     className="mb-4",
                                 ),
                                 dbc.Card(
-                                    dbc.CardBody(html.Div(id="deconvolution-result-residual")),
+                                    dbc.CardBody(html.Div(id="deconvolution-result-residual", className="ms-figure-host")),
                                     className="mb-4",
                                 ),
                                 dbc.Card(

@@ -13,9 +13,17 @@ _PREFIX_BY_ANALYSIS_TYPE = {
 }
 
 
+def analysis_type_for_state_key(key: str) -> str | None:
+    """Identify a saved analysis without interpreting the dataset name."""
+    for technique, prefix in _PREFIX_BY_ANALYSIS_TYPE.items():
+        if str(key).startswith(f"{prefix}_"):
+            return technique
+    return None
+
+
 def is_analysis_state_key(key: str) -> bool:
     """True when ``key`` is a per-dataset analysis-state key (``dsc_state_...``)."""
-    return any(str(key).startswith(f"{prefix}_") for prefix in _PREFIX_BY_ANALYSIS_TYPE.values())
+    return analysis_type_for_state_key(key) is not None
 
 
 def analysis_state_key(analysis_type: str | None, dataset_key: str) -> str:

@@ -219,6 +219,11 @@ def parameter_section_names(analysis_type: str | None) -> tuple[tuple[str, ...],
     )
 
 
+def method_context_names(analysis_type: str) -> tuple[str, ...]:
+    """Fields that normalization would otherwise silently supply during replay."""
+    return tuple(_METHOD_CONTEXT_DEFAULTS.get(_normalize_analysis_type(analysis_type), {}))
+
+
 def get_tga_unit_modes() -> list[dict[str, str]]:
     """Return the stable TGA unit-mode catalog."""
     return [copy.deepcopy(entry) for entry in _TGA_UNIT_MODES]
@@ -335,6 +340,8 @@ def ensure_processing_payload(
         "analysis_steps": analysis_sections,
         "method_context": method_context,
     }
+    if isinstance(payload.get("declared_method_context"), dict):
+        normalized["declared_method_context"] = payload["declared_method_context"]
 
     for key, value in signal_sections.items():
         normalized[key] = copy.deepcopy(value)
@@ -382,6 +389,10 @@ def update_method_context(
     method_context = normalized.get("method_context", {})
     method_context.update(_copy_mapping(values))
     normalized["method_context"] = method_context
+    # A completed run retains its original declarations until the next
+    # execution consumes them. Edits in the intervening draft are inputs.
+    if "declared_method_context" in normalized:
+        normalized["declared_method_context"].update(_copy_mapping(values))
     if method_context.get("sign_convention_label"):
         normalized["sign_convention"] = method_context["sign_convention_label"]
     if method_context.get("step_analysis_basis"):

@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from e2e_helpers import answer_survey_modal, import_via_wizard, login, run_analysis
+from playwright.sync_api import expect
 
 
 @pytest.fixture()
@@ -178,25 +179,27 @@ def test_import_analysis_export_workflow(page, live_server, dsc_csv, e2e_artifac
 
 
 def test_cross_user_workspace_isolation(browser, live_server, dsc_csv, e2e_artifact):
-    """Alice's imported data is invisible to Bob's browser session."""
+    """Each workspace keeps only its own imports, including after a reload."""
     ctx_a = browser.new_context(ignore_https_errors=True)
     ctx_b = browser.new_context(ignore_https_errors=True)
+    keys = "#datasets-summary-table td[data-dash-column='key']"
     try:
-        # --- Alice: log in and import a dataset.
         page_a = ctx_a.new_page()
         login(page_a, live_server, user="alice")
         import_via_wizard(page_a, dsc_csv, modality="DSC")
-        alice_table = page_a.locator("#datasets-table").inner_text()
-        assert "e2e_dsc" in alice_table
+        expect(page_a.locator(keys)).to_have_text([dsc_csv.name])
 
-        # --- Bob: fresh session sees an empty workspace, not Alice's data.
         page_b = ctx_b.new_page()
         login(page_b, live_server, user="bob")
-        page_b.wait_for_selector("#datasets-table", timeout=25000)
-        bob_table = page_b.locator("#datasets-table").inner_text()
-        assert "e2e_dsc" not in bob_table
+        # Wait for a resolved empty project, not a hidden or not-yet-loaded table.
+        expect(page_b.locator("#import-metrics .run-shelf-empty")).to_be_visible(timeout=25000)
+        expect(page_b.locator(keys)).to_have_count(0)
+        page_b.get_by_role("button", name="Add to project").click()
+        expect(page_b.locator(keys)).to_have_text(["synthetic_dsc_a.csv"], timeout=15000)
+        page_a.reload(wait_until="domcontentloaded")
+        expect(page_a.locator(keys)).to_have_text([dsc_csv.name], timeout=15000)
         e2e_artifact(
-            {"alice_sees_dataset": "e2e_dsc" in alice_table, "bob_sees_dataset": False},
+            {"alice": page_a.locator(keys).all_text_contents(), "bob": page_b.locator(keys).all_text_contents()},
             page=page_b,
         )
     finally:

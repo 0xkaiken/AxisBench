@@ -43,17 +43,24 @@
     var collapse = target.closest(".sidebar-collapse-toggle");
     if (!collapse && !target.closest(".sidebar-expand-toggle")) return;
     var collapsed = Boolean(collapse);
+    // Animate explicit toggles, never a resize across the mobile breakpoint.
+    document.body.classList.add("sidebar-sliding");
     document.body.classList.toggle("sidebar-collapsed", collapsed);
     remember(collapsed);
     // Keep keyboard focus on the control that undoes the action.
     var next = document.querySelector(collapsed ? ".sidebar-expand-toggle" : ".sidebar-collapse-toggle");
     if (next) next.focus({ preventScroll: true });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.body.classList.remove("sidebar-sliding");
+      window.dispatchEvent(new Event("resize"));
+    }
   });
 
   // Plotly figures resize on window resize; the content width changes without one.
   document.addEventListener("transitionend", function (event) {
     var target = event.target;
     if (target instanceof Element && target.classList.contains("sidebar-container") && event.propertyName === "width") {
+      document.body.classList.remove("sidebar-sliding");
       window.dispatchEvent(new Event("resize"));
     }
   });

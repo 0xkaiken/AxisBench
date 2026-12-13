@@ -167,6 +167,7 @@ class TestReadThermalDataModalityAware:
         ds = read_thermal_data(buf, data_type="FTIR")
         assert ds.data_type == "FTIR"
         assert ds.units.get("temperature") == "cm^-1"
+        assert ds.metadata["temperature_unit_source"] == "header"
 
     def test_xrd_modality_import(self):
         csv = "2Theta,Intensity\n10,100\n20,200\n30,300\n40,400\n"
@@ -190,6 +191,8 @@ class TestReadThermalDataModalityAware:
         assert ds_ftir.data_type == "FTIR"
         assert ds_dsc.units.get("temperature") == "°C"
         assert ds_ftir.units.get("temperature") == "cm^-1"
+        assert ds_dsc.metadata["temperature_unit_source"] == "defaulted_celsius"
+        assert ds_ftir.metadata["temperature_unit_source"] == "defaulted_wavenumber"
 
 
 # ===========================================================================
@@ -285,6 +288,32 @@ class TestImportPreviewModality:
     def _b64(content: str) -> str:
         import base64
         return base64.b64encode(content.encode("utf-8")).decode("ascii")
+
+    def test_raman_intensity_is_not_reinterpreted_as_a_diffraction_pattern(self):
+        from dash_app.import_preview import build_import_preview
+
+        text = "Raman Shift (cm-1),Intensity (counts)\n" + "".join(f"{n},{n - 500}\n" for n in range(500, 510))
+        preview = build_import_preview("sample.csv", self._b64(text), modality="RAMAN")
+        mapping = {role: preview["guessed_mapping"][role] for role in ("temperature", "signal")}
+        source = io.BytesIO(text.encode())
+        source.name = "sample.csv"
+        dataset = read_thermal_data(source, column_mapping=mapping, data_type="RAMAN")
+        assert dataset.data_type == "RAMAN"
+        assert dataset.metadata["spectral_axis_role"] == "raman_shift"
+        assert dataset.metadata["temperature_unit_source"] == "header"
+        assert dataset.units == {"temperature": "cm^-1", "signal": "counts"}
+        assert dataset.data["signal"].tolist() == list(range(10))
+
+    def test_xrd_decimal_comma_is_not_a_second_angle_or_a_count(self):
+        from dash_app.import_preview import build_import_preview
+
+        text = "2theta (deg)\tIntensity (counts)\n" + "".join(f"{n},25\t840,5\n" for n in range(10, 22))
+        source = io.BytesIO(text.encode())
+        source.name = "scan.tsv"
+        preview = build_import_preview(source.name, self._b64(text), modality="XRD")
+        dataset = read_thermal_data(source, data_type="XRD")
+        assert list(preview["preview_rows"][0].values()) == [10.25, 840.5]
+        assert dataset.data.iloc[-1].tolist() == [21.25, 840.5]
 
     def test_preview_xrd_xy_metadata_comments_never_become_columns(self):
         # Manual-QA regression: "# Wavelength: 1.5406 Angstrom (Cu Ka)" was

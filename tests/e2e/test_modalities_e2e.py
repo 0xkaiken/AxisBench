@@ -10,12 +10,17 @@ values are deterministic across runs.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
-from e2e_helpers import login
+from e2e_helpers import CallbackTracker, login
+from playwright.sync_api import expect
+
+from core.recipe import resolve_replay_recipe
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 if str(_TESTS_DIR) not in sys.path:
@@ -170,7 +175,6 @@ def test_modality_import_run_renders_result_surface(
     # Summary card names the imported file; processing card shows the recipe.
     assert "Dataset" in summary and sample.name in summary, summary
     assert f"Workflow: {workflow_label}" in processing, processing
-    assert "Smoothing: {'method': 'savgol'" in processing, processing
     assert page_errors == []
 
     dta_checks: dict = {}
@@ -182,11 +186,60 @@ def test_modality_import_run_renders_result_surface(
         }
         assert all(dta_checks.values()), (dta_checks, summary)
 
-    e2e_artifact(
+    page.reload(wait_until="domcontentloaded")
+    reopened = _result_figure(page, slug)
+    assert reopened == figure
+    assert _panel_text(page, _SUMMARY_PANEL[slug]) == summary
+    assert _panel_text(page, f"{slug}-result-processing") == processing
+
+    # The exported method must belong to this saved input and pass the real
+    # replay checks, not just happen to display a plausible template name.
+    page.get_by_role("navigation", name="Result sections").get_by_text("Method").press("Enter")
+    expect(page.locator(f"#{slug}-result-processing")).to_be_focused()
+    with page.expect_download() as export:
+        page.get_by_role("link", name="Download recipe (JSON)").click()
+    content = export.value.path().read_bytes()
+    recipe = resolve_replay_recipe(json.loads(content))
+    assert recipe["analysis_type"] == modality
+    assert recipe["dataset_key"] == sample.name
+    assert recipe["parameters"]["signal_pipeline"]["smoothing"]["method"] == "savgol"
+
+    # A receipt must identify the exact file just downloaded and verify the
+    # plotted samples, not merely echo the saved template and dataset name.
+    page.get_by_role("button", name="Verify recipe").press("Enter")
+    with page.expect_download() as verification:
+        page.get_by_role("link", name="Download verification (JSON)").click(timeout=30000)
+    evidence = verification.value.path().read_bytes()
+    report = json.loads(evidence)
+    assert report["recipe_sha256"] == hashlib.sha256(content).hexdigest()
+    assert report["recorded_content_hash"] == recipe["dataset_content_hash"]
+    assert report["status"] == "exact", report
+    assert report["sample_count"] == figure["max_points"]
+    basis = report["measurement_basis"]
+    assert basis["local"] == basis["recorded"]
+    if modality == "DTA":
+        assert basis["recorded"]["sample_mass"] == 15.6
+        assert basis["recorded"]["heating_rate"] == 10
+    if modality == "TGA":
+        assert basis["recorded"]["signal_unit"] == "%"
+        assert "Input signal: %" in page.locator(".recipe-evidence").inner_text()
+    if modality in {"FTIR", "RAMAN", "XRD"}:
+        library = report["library"]
+        assert library["recorded"]["library_result_source"] == recipe["reference_library"]["library_result_source"]
+        assert library["local"]["library_result_source"] != "cloud_search"
+        if not library["local"]["ranking"]:
+            assert library["rankings_equal"] is None
+    assert page_errors == []
+
+    out = e2e_artifact(
         {
             "modality": modality,
             "dataset_file": sample.name,
+            "input_hash": recipe["dataset_content_hash"],
+            "verified_curves": report["curve_names"],
+            "verified_events": report["event_count"],
             "figure": figure,
+            "reopened_figure": reopened,
             "summary_names_file": sample.name in summary,
             "processing_workflow": workflow_label,
             "dta_summary_checks": dta_checks,
@@ -194,6 +247,8 @@ def test_modality_import_run_renders_result_surface(
         },
         page=page,
     )
+    (out / "recipe.json").write_bytes(content)
+    (out / "verification.json").write_bytes(evidence)
 
 
 def test_dsc_default_baseline_reports_only_real_events(
@@ -295,6 +350,55 @@ def test_tga_default_steps_match_the_sample_composition(
     )
 
 
+def test_tga_rerun_restores_auto_and_verifies_the_new_method(page, page_errors, live_server, e2e_artifact):
+    """An explicit switch to Auto is not a request to reuse the saved Percent override."""
+    login(page, live_server, user="tga-auto", return_to="/app/?example=TGA")
+    expect(page.locator("#example-technique")).to_have_value("TGA", timeout=20000)
+    page.click("#example-add")
+    page.click("#modality-select-status .ta-import-next a")
+    tracker = CallbackTracker(page)
+    tabs = page.locator("#tga-left-tabs .nav-link")
+    downloads = {}
+    runs = []
+    for mode in ("percent", "auto"):
+        tabs.get_by_text("Setup", exact=True).click()
+        page.select_option("#tga-unit-mode-select", mode)
+        if mode == "percent":
+            tabs.get_by_text("Processing", exact=True).click()
+            page.select_option("#tga-smooth-method", "gaussian")
+            page.fill("#tga-smooth-window-c", "2.75")
+            page.locator("#tga-smooth-window-c").press("Tab")
+        tracker.wait_idle(quiet_ms=350)
+        tabs.get_by_text("Run", exact=True).click()
+        page.click("#tga-run-btn:not([disabled])")
+        tracker.wait_idle(quiet_ms=500, timeout_ms=60000)
+        expect(page.locator("#tga-run-status .alert-success")).to_be_visible()
+        expect(page.locator(".check-download")).to_have_count(0)
+        with page.expect_download() as exported:
+            page.locator(".recipe-download").click()
+        content = exported.value.path().read_bytes()
+        method = resolve_replay_recipe(json.loads(content))["parameters"]
+        assert method["method_context"]["tga_unit_mode_declared"] == mode
+        smooth = method["signal_pipeline"]["smoothing"]
+        assert smooth["method"] == "gaussian" and smooth["sigma_celsius"] == 2.75
+        # The DTG window is not the Gaussian width used on the mass signal.
+        summary = page.locator("#tga-result-processing .method-record > dl").inner_text()
+        assert f"σ = {smooth['sigma_celsius']} °C" in summary, summary
+        page.get_by_role("button", name="Verify recipe").click()
+        with page.expect_download() as verified:
+            page.locator(".check-download").click(timeout=30000)
+        report = json.loads(verified.value.path().read_bytes())
+        assert report["status"] == "exact" and report["recipe_sha256"] == hashlib.sha256(content).hexdigest()
+        assert report["measurement_basis"]["local"]["tga_unit_mode_resolved"] == "percent"
+        runs.append(report["batch_run_id"])
+        downloads[mode] = content
+
+    assert runs[0] != runs[1] and not tracker.http_errors and not page_errors
+    out = e2e_artifact({"declared": list(downloads), "resolved": "percent", "smoothing": smooth}, page=page)
+    for mode, content in downloads.items():
+        (out / f"{mode}.recipe.json").write_bytes(content)
+
+
 def _ftir_transmittance_csv(path: Path) -> Path:
     """Deterministic FTIR %T spectrum (descending axis, downward band dips)."""
     wn = np.arange(400.0, 4000.0001, 2.0)[::-1]
@@ -367,56 +471,6 @@ def test_ftir_transmittance_converted_to_absorbance(
     )
 
 
-class _CallbackTracker:
-    """Counts Dash ``_dash-update-component`` requests and their failures."""
-
-    def __init__(self, page) -> None:
-        self.page = page
-        self.issued = 0
-        self.in_flight: set = set()
-        self.http_errors: list[str] = []
-        page.on("request", self._on_request)
-        page.on("requestfinished", self._on_done)
-        page.on("requestfailed", self._on_failed)
-        page.on("response", self._on_response)
-
-    @staticmethod
-    def _is_callback(request) -> bool:
-        return "_dash-update-component" in request.url
-
-    def _on_request(self, request) -> None:
-        if self._is_callback(request):
-            self.issued += 1
-            self.in_flight.add(request)
-
-    def _on_done(self, request) -> None:
-        self.in_flight.discard(request)
-
-    def _on_failed(self, request) -> None:
-        self.in_flight.discard(request)
-        # Dash itself aborts superseded requests; only real failures count.
-        if self._is_callback(request) and "ERR_ABORTED" not in str(request.failure):
-            self.http_errors.append(f"failed {request.failure}: {(request.post_data or '')[:120]}")
-
-    def _on_response(self, response) -> None:
-        if response.status >= 500:
-            self.http_errors.append(f"{response.status} {response.url}")
-
-    def wait_idle(self, quiet_ms: int = 1500, timeout_ms: int = 45000) -> None:
-        """Block until nothing is in flight and nothing new starts for ``quiet_ms``."""
-        waited = 0
-        seen = -1
-        while waited < timeout_ms:
-            if not self.in_flight and self.issued == seen:
-                return
-            seen = self.issued
-            self.page.wait_for_timeout(quiet_ms)
-            waited += quiet_ms
-        raise AssertionError(
-            f"Dash callbacks never went idle ({self.issued} issued, {len(self.in_flight)} in flight)"
-        )
-
-
 _ROUTES = [
     ("/app/project", "Project Workspace"),
     ("/app/export", "Report Center"),
@@ -438,7 +492,7 @@ def test_route_sweep_and_six_modality_import_settle(
     """Stale-workspace recovery, sidebar route sweep, six imports, idle callbacks."""
     console_errors: list[str] = []
     page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
-    tracker = _CallbackTracker(page)
+    tracker = CallbackTracker(page)
     login(page, live_server, user="e2e-route-sweep")
     page.wait_for_selector("#wizard-step-1", timeout=20000)
     # Reloading with callbacks in flight aborts them (a browser artifact, not
@@ -484,7 +538,8 @@ def test_route_sweep_and_six_modality_import_settle(
     assert len(dataset_keys) == len(imported), table_text
     assert "_2" not in table_text, table_text
     metrics_text = page.locator("#import-metrics").inner_text()
-    assert "1 / 1 / 1 / 1 / 1 / 1" in metrics_text, metrics_text
+    counts = page.locator("#import-metrics strong").all_inner_texts()
+    assert sorted(counts) == sorted(f"{technique} 1" for technique in imported), metrics_text
 
     # Report Center with real data: dynamically mounted controls must settle.
     page.click(".sidebar a[href='/app/export']")

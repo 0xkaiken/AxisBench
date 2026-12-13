@@ -24,8 +24,10 @@ import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from starlette.staticfiles import StaticFiles
+
+from core.example_runs import TECHNIQUES, example_run
 
 LANDING_DIR_ENV = "MATERIALSCOPE_LANDING_DIR"
 DEFAULT_LANDING_DIR = Path(__file__).resolve().parents[1] / "landing"
@@ -89,6 +91,13 @@ def _register_root_file(app: FastAPI, path: Path, media_type: str) -> None:
         return FileResponse(path, media_type=media_type)
 
 
+def _document(app: FastAPI, page: Path, root: Path) -> HTMLResponse:
+    html = with_asset_versions(page.read_text(encoding="utf-8"), root)
+    if root == DEFAULT_LANDING_DIR and not getattr(getattr(app.state, "auth_config", None), "auth_enabled", False):
+        html = html.replace('<body>', '<body data-local>', 1)
+    return HTMLResponse(html)
+
+
 def _register_page(app: FastAPI, slug: str, root: Path) -> None:
     page = root / "techniques" / f"{slug}.html"
 
@@ -96,7 +105,18 @@ def _register_page(app: FastAPI, slug: str, root: Path) -> None:
     def technique_page() -> HTMLResponse:
         if not page.is_file():
             raise HTTPException(status_code=404)
-        return HTMLResponse(with_asset_versions(page.read_text(encoding="utf-8"), root))
+        return _document(app, page, root)
+
+
+def _example_csv(technique: str) -> Response:
+    if technique.upper() not in TECHNIQUES:
+        raise HTTPException(status_code=404)
+    sample = example_run(technique.upper())
+    return Response(
+        sample.csv,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{sample.filename}"'},
+    )
 
 
 def register_public_surface(app: FastAPI, *, app_prefix: str = "/app/") -> None:
@@ -107,6 +127,12 @@ def register_public_surface(app: FastAPI, *, app_prefix: str = "/app/") -> None:
     """
     landing_root = _landing_root()
     landing_index = landing_root / "index.html"
+    if landing_root == DEFAULT_LANDING_DIR:
+        # Only the bundled landing owns these files. A custom static bundle
+        # still receives every request under /landing/.
+        app.add_api_route(
+            "/landing/examples/{technique}.csv", _example_csv, methods=["GET", "HEAD"], include_in_schema=False
+        )
     if landing_root.is_dir():
         app.mount(
             LANDING_ASSETS_PREFIX,
@@ -118,7 +144,7 @@ def register_public_surface(app: FastAPI, *, app_prefix: str = "/app/") -> None:
     @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     def public_root() -> HTMLResponse:
         if landing_index.is_file():
-            return HTMLResponse(with_asset_versions(landing_index.read_text(encoding="utf-8"), landing_root))
+            return _document(app, landing_index, landing_root)
         return HTMLResponse(_PLACEHOLDER_HTML)
 
     for name, media_type in (("robots.txt", "text/plain"), ("sitemap.xml", "application/xml")):

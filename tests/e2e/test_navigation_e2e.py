@@ -64,15 +64,23 @@ def test_theme_and_locale_persist_across_reload(page, live_server, e2e_artifact)
     )
     expect(page.locator("h2.ta-hero-title")).to_have_text("Hesap ve Ayarlar", timeout=20000)
 
-    # Persisted per user: another app page also renders in Turkish.
-    page.goto(f"{live_server}/app/dsc", wait_until="domcontentloaded")
+    # Switch with the keyboard without losing the project or reloading Dash.
+    started = page.evaluate("performance.timeOrigin")
+    page.keyboard.press("Control+k")
+    page.get_by_role("dialog").get_by_role("combobox").fill("dsc")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/app/dsc")
     expect(page.locator("h2.ta-hero-title").first).to_have_text("DSC analizi", timeout=25000)
+    assert page.evaluate("performance.timeOrigin") == started
+    assert page.evaluate("document.documentElement.lang") == "tr"
+    expect(page.locator(".main-content")).to_be_focused()
     e2e_artifact(
         {
             "theme_after_reload": page.evaluate(
                 "document.documentElement.getAttribute('data-theme')"
             ),
             "settings_heading_after_reload": "Hesap ve Ayarlar",
+            "keyboard_switch": "settings to DSC without reload",
             "dsc_heading_after_reload": page.locator("h2.ta-hero-title").first.inner_text().strip(),
         },
         page=page,
@@ -99,7 +107,15 @@ def test_phone_width_uses_menu_instead_of_sidebar(browser, live_server, e2e_arti
             expect(page.locator("h1, h2").first).to_be_visible(timeout=20000)
             overflow[route] = page.evaluate("document.documentElement.scrollWidth - innerWidth")
 
-        page.click(".mobile-nav-toggle")
+        menu = page.locator(".mobile-nav-toggle")
+        menu.focus()
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.getBoundingClientRect().left >= 0")
+        menu.press("Enter")
+        page.wait_for_function("document.activeElement.closest('.sidebar') !== null", timeout=5000)
+        page.keyboard.press("Escape")
+        expect(menu).to_be_focused()
+        menu.press("Enter")
         page.wait_for_function(
             "document.querySelector('.sidebar').getBoundingClientRect().left >= 0", timeout=5000
         )
@@ -115,6 +131,7 @@ def test_phone_width_uses_menu_instead_of_sidebar(browser, live_server, e2e_arti
     assert all(extra <= 0 for extra in overflow.values()), overflow
     assert menu_closed
     e2e_artifact({"sidebar_hidden_initially": sidebar_hidden, "horizontal_overflow_px": overflow,
+                  "keyboard_focus_returned": True,
                   "menu_closes_after_navigation": menu_closed})
 
 

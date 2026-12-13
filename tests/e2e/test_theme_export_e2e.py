@@ -6,7 +6,7 @@ Checked failure modes:
 * a series drawn in the page's light-palette ink vanishes on the dark plot;
 * the "download in light mode" image still has the dark background (or the
   reverse), or the previews never render;
-* the quick view and compare graphs miss the studio toolbar;
+* the quick view or compare hides the last tools when the graph narrows;
 * literature result-count and filter controls are missing or hidden.
 """
 
@@ -53,6 +53,47 @@ def _set_dark(page, live_server) -> None:
     page.wait_for_function("document.documentElement.getAttribute('data-theme') === 'dark'", timeout=10000)
 
 
+def _phone_tools(page, selector: str, width: int, filenames=()) -> bytes:
+    desktop = page.viewport_size
+    page.set_viewport_size({"width": width, "height": 812})
+    page.wait_for_function("""sel => {
+        const g = document.querySelector(sel);
+        return g?.__msStudio?.base && g.clientWidth < innerWidth && Math.abs(g._fullLayout.width - g.clientWidth) < 1;
+    }""", arg=selector)
+    graph = page.locator(selector)
+    graph.evaluate("g => g.__msStudio.layoutBusy")
+    if filenames:
+        labels = graph.evaluate("""g => {
+            const box = g.getBoundingClientRect();
+            const axis = g.querySelector('.xtitle').getBoundingClientRect();
+            return [...g.querySelectorAll('.legendtext')].map(label => {
+                const r = label.getBoundingClientRect();
+                return [label.textContent, r.left >= box.left - 1 && r.right <= box.right + 1
+                    && r.top >= axis.bottom && r.bottom <= box.bottom + 1];
+            });
+        }""")
+        assert len(labels) == len(filenames)
+        for name in filenames:
+            assert any(name in text and visible for text, visible in labels), (name, labels)
+    bar = graph.get_by_role("toolbar")
+    bar.evaluate("e => e.scrollIntoView({block: 'center', behavior: 'instant'})")
+    # A click alone would auto-scroll the clipped toolbar, masking the fault.
+    hidden = bar.evaluate("""el => [...el.querySelectorAll('button')].filter(b => {
+        const r = b.getBoundingClientRect();
+        return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }).map(b => b.dataset.tool)""")
+    assert not hidden, (selector, hidden)
+    for action in ("format", "export"):
+        bar.locator(f"[data-tool='{action}']").click()
+        panel = graph.get_by_role("dialog")
+        expect(panel).to_be_visible()
+        assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        panel.get_by_role("button", name="Close", exact=True).click()
+    image = graph.locator("..").screenshot()
+    page.set_viewport_size(desktop)
+    return image
+
+
 def test_dark_figure_is_readable_and_exports_in_both_themes(page, page_errors, live_server, live_server_home, tmp_path, e2e_artifact):
     login(page, live_server, user="e2e-theme")
     _set_dark(page, live_server)
@@ -63,8 +104,9 @@ def test_dark_figure_is_readable_and_exports_in_both_themes(page, page_errors, l
     import_via_wizard(page, sample, modality="RAMAN")
     quick_sel = ".ms-result-graph .js-plotly-plot"
     page.wait_for_function(STUDIO_READY, arg=quick_sel, timeout=30000)
+    quick_phone = _phone_tools(page, quick_sel, 375)
     # The overlay needs two runs.
-    second = tmp_path / "second_raman_bands.csv"
+    second = tmp_path / "second_raman_bands_532nm_10s_3-accumulations_batch-124_spot-02.csv"
     second.write_bytes(sample.read_bytes())
     page.goto(f"{live_server}/app/", wait_until="domcontentloaded")
     import_via_wizard(page, second, modality="RAMAN")
@@ -85,6 +127,7 @@ def test_dark_figure_is_readable_and_exports_in_both_themes(page, page_errors, l
         page.keyboard.press("Escape")
         page.wait_for_timeout(800)
     page.wait_for_function(STUDIO_READY, arg=compare_sel, timeout=30000)
+    compare_phone = _phone_tools(page, compare_sel, 320, (sample.name, second.name))
 
     run_analysis(page, live_server, "raman")
     sel = "#raman-result-figure .js-plotly-plot"
@@ -115,6 +158,8 @@ def test_dark_figure_is_readable_and_exports_in_both_themes(page, page_errors, l
         )
     out_dir = e2e_artifact({}) / "downloads"
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir.parent / "quick-phone.png").write_bytes(quick_phone)
+    (out_dir.parent / "compare-phone.png").write_bytes(compare_phone)
     corners = {}
     for tone in ("light", "dark"):
         dialog.locator(f".ms-studio-theme[data-theme='{tone}']").click()

@@ -47,26 +47,32 @@
     var delays = [0, 80, 240, 600];
     var delay = delays[Math.min(attempt, delays.length - 1)];
     window.requestAnimationFrame(function () {
-      window.setTimeout(function () {
+      window.setTimeout(async function () {
+        // A route or dataset change can unmount the plot between attempts.
+        if (!plot.isConnected) {
+          return;
+        }
         var host = plot.closest(".ms-figure-host");
         var graph = host && host.querySelector(".dash-graph");
-        var svg = plot.querySelector("svg.main-svg");
+        var plotBox = boxFor(plot);
+        var svgBox = boxFor(plot.querySelector("svg.main-svg"));
         debugLog("[MaterialScope figure resize] resizing", {
           attempt: attempt,
           host: boxFor(host),
           graph: boxFor(graph),
-          plot: boxFor(plot),
-          svg: boxFor(svg)
+          plot: plotBox,
+          svg: svgBox
         });
-        try {
-          window.Plotly.Plots.resize(plot);
-        } catch (error) {
-          debugLog("[MaterialScope figure resize] resize failed", error);
+        // Narrow charts are valid. Retry only while hidden or not yet drawn.
+        if (plotBox.width > 0 && plotBox.height > 0 && svgBox && svgBox.width > 0 && svgBox.height > 0) {
+          try {
+            await window.Plotly.Plots.resize(plot);
+            return;
+          } catch (error) {
+            debugLog("[MaterialScope figure resize] resize failed", error);
+          }
         }
-        var plotBox = boxFor(plot);
-        var svgBox = boxFor(svg);
-        var visible = plotBox && svgBox && plotBox.width > 300 && plotBox.height > 300 && svgBox.width > 300 && svgBox.height > 300;
-        if (!visible && attempt < delays.length - 1) {
+        if (attempt < delays.length - 1) {
           scheduleResize(plot, attempt + 1);
         }
       }, delay);

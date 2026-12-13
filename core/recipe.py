@@ -24,20 +24,20 @@ hook (``RECIPE_MIGRATIONS`` / ``PROCESSING_PAYLOAD_MIGRATIONS``).
 from __future__ import annotations
 
 import copy
+import json
 import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from core.data_io import dataset_content_hash
-from core.processing_schema import PROCESSING_SCHEMA_VERSION, parameter_section_names
+from core.processing_schema import PROCESSING_SCHEMA_VERSION, get_workflow_templates, parameter_section_names
+from core.recipe_steps import method_inputs, validate_recorded_steps
 from utils.license_manager import APP_VERSION
 
 
 RECIPE_SCHEMA_VERSION = 1
 
-# Content-identity method label for the standardized-dataframe hash.  When a
-# raw-byte identity exists on datasets (a later work package), an additional
-# preferred field can be recorded alongside this one.
+# Identity of the standardized rows, distinct from the original file bytes.
 DATASET_HASH_METHOD = "sha256:standardized_dataframe_csv"
 
 # Declared, schema-versioned migration hooks.  Each entry maps a *source*
@@ -64,11 +64,6 @@ _REQUIRED_RECIPE_KEYS = (
     "dataset_identities",
     "parameters",
 )
-
-# Method-context entries stamped per run that are execution-instance
-# provenance, not declared parameters.  They are excluded from the recipe's
-# declared method context so run-diff stays parameter-level.
-_EPHEMERAL_METHOD_CONTEXT_KEYS = frozenset({"batch_template_runner", "batch_run_id"})
 
 _ABSENT = object()
 
@@ -129,9 +124,9 @@ def build_result_recipe(
     """Build the versioned recipe block stamped onto a saved result record.
 
     For standardized processing payloads the recipe's ``parameters`` hold the
-    recorded ``signal_pipeline``/``analysis_steps`` sections verbatim plus the
-    *declared* method context (caller/template inputs, not per-run runtime
-    annotations).  Preview-module payloads that are not section-shaped are
+    inputs of the ``signal_pipeline``/``analysis_steps`` sections plus the
+    declared method context, not per-run observations. Preview-module
+    payloads that are not section-shaped are
     recorded verbatim as the parameter block.
     """
     normalized_type = str(analysis_type or "UNKNOWN").upper()
@@ -155,17 +150,12 @@ def build_result_recipe(
     primary_key = dataset_key or (identities[0]["dataset_key"] if len(identities) == 1 else None)
 
     if isinstance(payload.get("signal_pipeline"), Mapping) or isinstance(payload.get("analysis_steps"), Mapping):
-        if declared_method_context is None:
-            method_context = dict(payload.get("method_context") or {})
-        else:
-            method_context = dict(declared_method_context)
-        for ephemeral_key in _EPHEMERAL_METHOD_CONTEXT_KEYS:
-            method_context.pop(ephemeral_key, None)
-        parameters: dict[str, Any] = {
-            "signal_pipeline": copy.deepcopy(dict(payload.get("signal_pipeline") or {})),
-            "analysis_steps": copy.deepcopy(dict(payload.get("analysis_steps") or {})),
-            "method_context": method_context,
-        }
+        context = declared_method_context if declared_method_context is not None else payload.get("method_context")
+        parameters = method_inputs({
+            "signal_pipeline": dict(payload.get("signal_pipeline") or {}),
+            "analysis_steps": dict(payload.get("analysis_steps") or {}),
+            "method_context": dict(context or {}),
+        })
     else:
         parameters = payload
 
@@ -213,14 +203,37 @@ def extract_record_recipe(record: Mapping[str, Any] | None, *, result_id: str | 
     return dict(recipe)
 
 
+def recipe_json(recipe: Mapping[str, Any]) -> str:
+    """The exact UTF-8 document identified by the verification receipt."""
+    return json.dumps(recipe, indent=2, ensure_ascii=False, sort_keys=True)
+
+
+def reference_snapshot(record: Mapping[str, Any]) -> dict[str, Any]:
+    """Catalog provenance belongs beside the method, never in its replay inputs."""
+    if record.get("analysis_type") not in {"FTIR", "RAMAN", "XRD"}:
+        return {}
+    summary = record.get("summary") or {}
+    context = (record.get("processing") or {}).get("method_context") or {}
+    return {
+        key: copy.deepcopy(summary.get(key, context.get(key)))
+        for key in (
+            "library_result_source", "library_access_mode", "library_offline_limited_mode",
+            "library_provider_scope", "library_provider", "library_package", "library_version",
+        )
+    }
+
+
+def _recorded_version(recipe: Mapping[str, Any], key: str) -> int:
+    value = recipe[key]
+    # int() alone also accepts True and silently truncates 1.5 to schema 1.
+    if type(value) is not int and not (isinstance(value, str) and value.isdecimal()):
+        raise RecipeValidationError(f"{key} '{value}' is not an integer.")
+    return int(value)
+
+
 def _migrate_recipe(recipe: dict[str, Any]) -> dict[str, Any]:
     """Apply declared recipe-schema migrations or fail with the uncovered version."""
-    try:
-        version = int(recipe["recipe_schema_version"])
-    except (TypeError, ValueError) as exc:
-        raise RecipeValidationError(
-            f"recipe_schema_version '{recipe['recipe_schema_version']}' is not an integer."
-        ) from exc
+    version = _recorded_version(recipe, "recipe_schema_version")
     while version != RECIPE_SCHEMA_VERSION:
         if version > RECIPE_SCHEMA_VERSION:
             raise RecipeUnsupportedVersionError(
@@ -246,12 +259,7 @@ def _migrate_recipe(recipe: dict[str, Any]) -> dict[str, Any]:
 
 def _migrate_parameters(recipe: dict[str, Any]) -> None:
     """Apply declared processing-schema migrations to the parameter block."""
-    try:
-        version = int(recipe["processing_schema_version"])
-    except (TypeError, ValueError) as exc:
-        raise RecipeValidationError(
-            f"processing_schema_version '{recipe['processing_schema_version']}' is not an integer."
-        ) from exc
+    version = _recorded_version(recipe, "processing_schema_version")
     while version != PROCESSING_SCHEMA_VERSION:
         if version > PROCESSING_SCHEMA_VERSION:
             raise RecipeUnsupportedVersionError(
@@ -274,7 +282,7 @@ def _migrate_parameters(recipe: dict[str, Any]) -> None:
         recipe["processing_schema_version"] = version
 
 
-def resolve_replay_recipe(recipe: Any) -> dict[str, Any]:
+def resolve_replay_recipe(recipe: Any, *, dataset_type: str | None = None) -> dict[str, Any]:
     """Validate and migrate a recorded recipe for strict replay.
 
     Required keys are never back-filled: anything absent is reported by name.
@@ -293,18 +301,28 @@ def resolve_replay_recipe(recipe: Any) -> dict[str, Any]:
 
     resolved = _migrate_recipe(resolved)
     _migrate_parameters(resolved)
+    if _recorded_version(resolved, "workflow_template_version") < 1:
+        raise RecipeValidationError("workflow_template_version must be a positive integer.")
+    for key in ("workflow_template_id", "app_version", "analysis_type", "dataset_key"):
+        if not isinstance(resolved.get(key), str) or not resolved[key].strip():
+            raise RecipeValidationError(f"{key} must be non-empty text.")
 
     analysis_type = str(resolved["analysis_type"]).strip().upper()
     resolved["analysis_type"] = analysis_type
     # Deferred import: core.modalities -> core.batch_runner -> core.recipe.
     from core.modalities import get_modality, stable_analysis_types
 
-    if get_modality(analysis_type) is None:
+    modality = get_modality(analysis_type)
+    if modality is None:
         raise RecipeReplayUnsupportedError(
             f"Strict replay is supported only for stable batch modalities "
             f"({', '.join(stable_analysis_types())}); the recorded analysis_type "
             f"'{analysis_type or 'UNKNOWN'}' cannot be replayed through execute_batch_template."
         )
+    if dataset_type is not None and not modality.adapter.is_dataset_eligible(dataset_type):
+        raise RecipeValidationError(f"A {dataset_type} dataset is not eligible for a {analysis_type} recipe.")
+    if not resolved["workflow_template_id"].lower().startswith(analysis_type.lower() + "."):
+        raise RecipeValidationError(f"workflow_template_id is inconsistent with {analysis_type}.")
 
     parameters = resolved["parameters"]
     signal_pipeline = parameters.get("signal_pipeline")
@@ -314,6 +332,8 @@ def resolve_replay_recipe(recipe: Any) -> dict[str, Any]:
         missing_parameters.append("parameters.signal_pipeline")
     if not isinstance(analysis_steps, Mapping):
         missing_parameters.append("parameters.analysis_steps")
+    if not isinstance(parameters.get("method_context"), Mapping) or not parameters["method_context"]:
+        missing_parameters.append("parameters.method_context")
     if missing_parameters:
         raise RecipeValidationError(
             "The recorded recipe is missing required key(s): " + ", ".join(missing_parameters) + "."
@@ -331,6 +351,8 @@ def resolve_replay_recipe(recipe: Any) -> dict[str, Any]:
             "current template defaults."
         )
     unknown_sections = [
+        f"parameters.{name}" for name in parameters if name not in {"signal_pipeline", "analysis_steps", "method_context"}
+    ] + [
         f"parameters.signal_pipeline.{name}" for name in signal_pipeline if name not in signal_sections
     ] + [f"parameters.analysis_steps.{name}" for name in analysis_steps if name not in analysis_sections]
     if unknown_sections:
@@ -339,10 +361,26 @@ def resolve_replay_recipe(recipe: Any) -> dict[str, Any]:
             f"{analysis_type}: " + ", ".join(unknown_sections) + "."
         )
 
-    if not str(resolved.get("dataset_content_hash") or "").strip():
+    try:
+        validate_recorded_steps(analysis_type, parameters)
+    except ValueError as exc:
+        raise RecipeValidationError(str(exc)) from exc
+
+    digest = resolved.get("dataset_content_hash")
+    if not isinstance(digest, str) or not digest.strip():
         raise RecipeValidationError(
             "The recorded recipe carries no dataset content identity (dataset_content_hash); strict replay requires it."
         )
+    identities = resolved["dataset_identities"]
+    if len(identities) != 1 or not isinstance(identities[0], Mapping):
+        raise RecipeValidationError("A single-run recipe requires exactly one entry in dataset_identities.")
+    identity = identities[0]
+    if digest != identity.get("dataset_content_hash") or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise RecipeValidationError("The recorded dataset_content_hash is invalid or contradicts dataset_identities.")
+    if resolved.get("dataset_content_hash_method") != DATASET_HASH_METHOD or identity.get("hash_method") != DATASET_HASH_METHOD:
+        raise RecipeValidationError("The recorded dataset_content_hash_method is missing, inconsistent or unsupported.")
+    if identity.get("dataset_key") != resolved["dataset_key"]:
+        raise RecipeValidationError("The recorded dataset_key contradicts dataset_identities.")
     return resolved
 
 
@@ -357,6 +395,7 @@ def replay_result_recipe(
     batch_run_id: str | None = None,
     allow_dataset_mismatch: bool = False,
     source_result_id: str | None = None,
+    local_only: bool = False,
 ) -> dict[str, Any]:
     """Strictly re-run a recorded recipe on its dataset via ``execute_batch_template``.
 
@@ -366,13 +405,20 @@ def replay_result_recipe(
     caller explicitly opts in with ``allow_dataset_mismatch``; the override is
     recorded in the replayed result's provenance either way.
     """
-    resolved = resolve_replay_recipe(recipe)
+    resolved = resolve_replay_recipe(recipe, dataset_type=getattr(dataset, "data_type", "UNKNOWN"))
     analysis_type = resolved["analysis_type"]
     parameters = resolved["parameters"]
 
     expected_hash = str(resolved["dataset_content_hash"])
     actual_hash = dataset_content_hash(dataset) or ""
-    mismatch = expected_hash != actual_hash
+    # Older Windows recipes used pandas' native CRLF separators. Verify that
+    # exact serialization of the live frame, never a cached metadata hash.
+    verified_legacy_crlf = (
+        bool(actual_hash)
+        and expected_hash != actual_hash
+        and expected_hash == dataset_content_hash(dataset, legacy_crlf=True)
+    )
+    mismatch = expected_hash != actual_hash and not verified_legacy_crlf
     if mismatch and not allow_dataset_mismatch:
         raise RecipeDatasetMismatchError(
             f"Dataset identity mismatch for '{dataset_key}': the recipe expects dataset "
@@ -382,7 +428,6 @@ def replay_result_recipe(
         )
 
     from core.batch_runner import execute_batch_template  # deferred: batch_runner imports this module
-    from core.processing_schema import get_workflow_templates
 
     existing_processing = {
         "schema_version": resolved["processing_schema_version"],
@@ -390,9 +435,7 @@ def replay_result_recipe(
         "workflow_template_id": resolved["workflow_template_id"],
         "workflow_template_label": resolved.get("workflow_template_label"),
         "workflow_template_version": resolved["workflow_template_version"],
-        "signal_pipeline": copy.deepcopy(dict(parameters["signal_pipeline"])),
-        "analysis_steps": copy.deepcopy(dict(parameters["analysis_steps"])),
-        "method_context": copy.deepcopy(dict(parameters.get("method_context") or {})),
+        **method_inputs(parameters),
     }
     outcome = execute_batch_template(
         dataset_key=dataset_key,
@@ -405,6 +448,7 @@ def replay_result_recipe(
         app_version=app_version,
         batch_run_id=batch_run_id,
         strict_replay=True,
+        local_only=local_only,
     )
 
     current_template_version: int | None = None
@@ -421,6 +465,7 @@ def replay_result_recipe(
             "recipe_schema_version": resolved["recipe_schema_version"],
             "dataset_content_hash_expected": expected_hash,
             "dataset_content_hash_actual": actual_hash or None,
+            "verified_legacy_crlf": verified_legacy_crlf,
             "dataset_identity_mismatch": mismatch,
             "dataset_mismatch_overridden": bool(mismatch and allow_dataset_mismatch),
             "workflow_template_version_recorded": resolved["workflow_template_version"],
@@ -474,8 +519,8 @@ def diff_recipe_parameters(
     """Return the deterministic, parameter-level diff of two recipe parameter blocks."""
     out: list[dict[str, Any]] = []
     _diff_values(
-        left_parameters if isinstance(left_parameters, Mapping) else _ABSENT,
-        right_parameters if isinstance(right_parameters, Mapping) else _ABSENT,
+        method_inputs(left_parameters, for_diff=True) if isinstance(left_parameters, Mapping) else _ABSENT,
+        method_inputs(right_parameters, for_diff=True) if isinstance(right_parameters, Mapping) else _ABSENT,
         "parameters",
         out,
     )

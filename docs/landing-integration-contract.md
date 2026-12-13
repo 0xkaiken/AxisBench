@@ -9,7 +9,8 @@ The repository includes a bundled landing site in `landing/` by default.
 | Path | Owner | Contract |
 | ---- | ----- | -------- |
 | `/` | **Landing** | Public. Served from `MATERIALSCOPE_LANDING_DIR`, the bundled `landing/` directory, or the built-in minimal fallback (`dash_app/public_surface.py`). |
-| `/landing/*` | **Landing assets** | Public static files served from the active landing directory. |
+| `/landing/examples/{technique}.csv` | **Bundled landing only** | Public synthetic Run A for DSC, TGA, DTA, FTIR, Raman or XRD. `GET` and `HEAD`; never reads a project. Custom bundles own this path themselves. |
+| `/landing/*` | **Landing assets** | Other public static files served from the active landing directory. |
 | `/app/*` | **AxisBench app** | Dash application (all pages, callbacks, assets, deep links). Never part of the landing surface. |
 | `/auth/*` | **Auth** | Login/callback/logout/me. The landing page links *into* these; it does not implement them. |
 | API routes | **Backend** | Unchanged data plane. |
@@ -21,6 +22,9 @@ The repository includes a bundled landing site in `landing/` by default.
 - **"Open AxisBench" / "Launch app" CTA** -> `/app/`
   Unauthenticated visitors are deterministically redirected to
   `/auth/login?return_to=/app/` and returned after sign-in when auth is enabled.
+- **"Open in AxisBench"** from a sample -> `/app/?example=TGA` (or another
+  technique). `/app/compare?example=TGA` opens the A/B comparison. Both
+  previews are read-only; the user must explicitly add a run to a project.
 
 ## Post-login redirect semantics
 
@@ -49,8 +53,9 @@ The repository includes a bundled landing site in `landing/` by default.
 2. Set the env var at deploy time. The server serves that `index.html` at
    `/` and the files under `/landing/` automatically — no routing or app
    changes.
-3. If `MATERIALSCOPE_LANDING_DIR` is unset or empty, `/` falls back to the
-   built-in neutral placeholder, which already links to `/app/`.
+3. If `MATERIALSCOPE_LANDING_DIR` is unset or empty, the bundled `landing/`
+   directory is used. The built-in neutral placeholder links to `/app/`
+   when the selected directory has no `index.html`.
 
 The placeholder is deliberately minimal: `dash_app/public_surface.py`
 returns a single static document linking to `/app/`. A landing bundle only

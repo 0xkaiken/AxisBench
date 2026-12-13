@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 
 class HealthResponse(BaseModel):
@@ -570,6 +570,43 @@ class ResultRecipeResponse(BaseModel):
     recipe: dict[str, Any] = Field(default_factory=dict)
 
 
+class RecipeDiffEntry(BaseModel):
+    """One deterministic parameter difference between two methods."""
+
+    path: str
+    left: Any = None
+    right: Any = None
+    status: str  # "changed" | "missing_left" | "missing_right"
+
+
+class RecipeCheckResponse(BaseModel):
+    """Check the method and measurements separately. Library hits do not determine status."""
+
+    result_id: str
+    batch_run_id: str
+    analysis_type: str
+    dataset_key: str
+    recorded_app_version: str
+    app_version: str
+    recipe_sha256: str
+    workflow_template_id: str
+    workflow_template_version: int
+    dataset_content_hash: str
+    recorded_content_hash: str
+    verified_legacy_crlf: bool
+    status: Literal["exact", "different", "unavailable"]
+    measurement_status: Literal["exact", "different", "unavailable"]
+    method_differences: list[RecipeDiffEntry]
+    sample_count: int
+    curve_names: list[str]
+    event_count: int
+    changed_fields: list[str]
+    unavailable_fields: list[str]
+    first_different_sample: dict[str, int]
+    measurement_basis: dict[str, dict[str, Any]]
+    library: dict[str, Any] | None = None
+
+
 class ResultReplayRequest(BaseModel):
     """Strict recipe replay request (PR-22).
 
@@ -604,15 +641,6 @@ class RecipeDiffRequest(BaseModel):
 
     left_result_id: str = Field(..., min_length=1)
     right_result_id: str = Field(..., min_length=1)
-
-
-class RecipeDiffEntry(BaseModel):
-    """One deterministic parameter difference between two recipes."""
-
-    path: str
-    left: Any = None
-    right: Any = None
-    status: str  # "changed" | "missing_left" | "missing_right"
 
 
 class RecipeDiffResponse(BaseModel):
@@ -706,9 +734,24 @@ class PresetImportResponse(BaseModel):
     updated_at: str
 
 
+class CompareCurvesRequest(BaseModel):
+    analysis_type: str
+    dataset_keys: list[str] = Field(min_length=1)
+    signal_mode: Literal["best", "raw"] = "best"
+
+
+class CompareOptions(BaseModel):
+    reference_key: str | None = None
+    signal_mode: Literal["best", "raw"] = "best"
+    view: Literal["overlay", "difference", "band"] = "overlay"
+    lower: FiniteFloat | None = None
+    upper: FiniteFloat | None = None
+
+
 class CompareWorkspacePayload(BaseModel):
     analysis_type: str = "DSC"
     selected_datasets: list[str] = Field(default_factory=list)
+    options: CompareOptions = Field(default_factory=CompareOptions)
     notes: str = ""
     figure_key: str | None = None
     saved_at: str | None = None
@@ -730,6 +773,7 @@ class CompareWorkspaceUpdateRequest(BaseModel):
     analysis_type: str | None = None
     selected_datasets: list[str] | None = None
     notes: str | None = None
+    options: CompareOptions | None = None
 
 
 class ExportPreparationResponse(BaseModel):

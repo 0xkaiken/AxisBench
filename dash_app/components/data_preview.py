@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from html import escape
 from typing import Any
 
 import dash_bootstrap_components as dbc
@@ -10,7 +11,56 @@ from dash import dash_table, dcc, html
 import plotly.graph_objects as go
 
 from core.axis_labels import build_axis_title
-from dash_app.theme import apply_figure_theme
+from dash_app.i18n import t
+from dash_app.theme import apply_figure_theme, technique_color
+
+
+def mapping_plot(
+    data: dict, axis: str, signal: str, modality: str, theme: str, loc: str, *, graph_id: str = "mapping-trace",
+) -> html.Div:
+    """Plot the supplied pairs without changing their order, units or polarity."""
+    xmin, xmax, ymin, ymax = data["bounds"]
+    color = technique_color(modality, theme)
+    fig = go.Figure(go.Scatter(
+        x=data["x"], y=data["y"], mode="lines+markers" if data["count"] < 80 else "lines",
+        line={"color": color, "width": 2}, marker={"size": 4},
+        hovertemplate="%{x:.6g} / %{y:.6g}<extra></extra>",
+    ))
+    apply_figure_theme(fig, theme)
+    fig.update_layout(
+        margin={"l": 42, "r": 18, "t": 12, "b": 36},
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", dragmode=False,
+    )
+    fig.update_xaxes(
+        title_text=escape(axis), autorange="reversed" if data["direction"] == "falling" else True,
+        automargin=True, title_standoff=5, fixedrange=True,
+    )
+    fig.update_yaxes(title_text=escape(signal), automargin=True, title_standoff=6, fixedrange=True)
+    notes = [t(loc, f"dash.mapping.{data['direction']}")]
+    if data["skipped"]:
+        notes.append(t(loc, "dash.mapping.skipped", n=data["skipped"]))
+    if len(data["x"]) < data["count"]:
+        notes.append(t(loc, "dash.mapping.reduced"))
+    return html.Div(
+        [
+            dcc.Graph(
+                id=graph_id, figure=fig, responsive=True,
+                config={"displayModeBar": False, "scrollZoom": False}, style={"height": "215px"},
+            ),
+            html.Div(
+                [
+                    html.Strong(t(loc, "dash.mapping.pairs", n=data["count"])),
+                    html.Dl([
+                        html.Dt(axis), html.Dd(f"{xmin:.6g} … {xmax:.6g}"),
+                        html.Dt(signal), html.Dd(f"{ymin:.6g} … {ymax:.6g}"),
+                    ]),
+                    html.P(" ".join(notes), role="status"),
+                ],
+                className="mapping-stats",
+            ),
+        ],
+        className="mapping-plot",
+    )
 
 
 def metric_cards(detail: dict[str, Any]) -> dbc.Row:
@@ -118,7 +168,11 @@ def quick_plot(rows: list[dict[str, Any]], detail: dict[str, Any], *, ui_theme: 
     # column the plot studio toolbar would sit on top of it.
     fig.update_layout(
         margin=dict(l=48, r=24, t=56, b=48),
-        xaxis_title=build_axis_title(modality, "x", detected_unit=units.get("temperature")),
+        xaxis_title=build_axis_title(
+            modality, "x", detected_unit=units.get("temperature"),
+            axis_role=(detail.get("metadata") or {}).get("spectral_axis_role"),
+        ),
+        xaxis_autorange="reversed" if modality == "FTIR" and units.get("temperature") == "cm^-1" else True,
         yaxis_title=build_axis_title(modality, "y", detected_unit=units.get("signal"), signal_kind=signal_role),
         height=360,
     )

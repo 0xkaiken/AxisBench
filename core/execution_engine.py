@@ -22,6 +22,20 @@ def _dataset_type(dataset: Any) -> str:
     return str(getattr(dataset, "data_type", "unknown") or "unknown").upper()
 
 
+def _working_result_id(state: Mapping[str, Any], record: dict[str, Any]) -> str:
+    """Only replace the working record for this file, never a saved replay."""
+    result_id = str(record["id"])
+    results = state.get("results") or {}
+    # Both duplicate imports and replays can get the suffix "_2". Keep
+    # existing IDs (including those in older archives) and move only a clash.
+    while previous := results.get(result_id):
+        if previous.get("dataset_key") == record.get("dataset_key") and not (previous.get("provenance") or {}).get("replay"):
+            break
+        result_id = f"run_{result_id}"
+    record["id"] = result_id
+    return result_id
+
+
 def _sample_name(dataset: Any, dataset_key: str) -> str:
     return (getattr(dataset, "metadata", {}) or {}).get("sample_name") or dataset_key
 
@@ -172,7 +186,7 @@ def run_single_analysis(
     validation = dict(outcome.get("validation") or {})
     record = dict(outcome.get("record") or {})
     execution_status = str(outcome.get("status") or "failed")
-    result_id = record.get("id")
+    result_id = _working_result_id(state, record) if record.get("id") else None
     failure_reason = None
     if execution_status != "saved":
         failure_reason = (
@@ -270,7 +284,8 @@ def run_batch_analysis(
             summary_rows.append(row)
             record = dict(outcome.get("record") or {})
             if outcome.get("status") == "saved" and record.get("id"):
-                result_id = str(record["id"])
+                result_id = _working_result_id(state, record)
+                row["result_id"] = result_id
                 state.setdefault("results", {})[result_id] = record
                 state[state_key] = outcome.get("state") or {}
                 saved_result_ids.append(result_id)

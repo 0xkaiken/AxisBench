@@ -288,7 +288,7 @@ layout = html.Div(
                                     className="mb-4",
                                 ),
                                 dbc.Card(
-                                    dbc.CardBody(html.Div(id="kinetics-result-figure")),
+                                    dbc.CardBody(html.Div(id="kinetics-result-figure", className="ms-figure-host")),
                                     className="mb-4",
                                 ),
                                 dbc.Card(
@@ -300,7 +300,7 @@ layout = html.Div(
                                                 clearable=False,
                                                 className="ta-dropdown mb-2",
                                             ),
-                                            html.Div(id="kinetics-iso-figure"),
+                                            html.Div(id="kinetics-iso-figure", className="ms-figure-host"),
                                         ]
                                     ),
                                     id="kinetics-iso-panel",
