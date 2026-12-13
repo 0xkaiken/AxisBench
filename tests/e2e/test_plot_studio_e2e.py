@@ -2,12 +2,13 @@
 
 Failure modes this guards against:
 
-* data labels, guide captions (onset/endset) or the legend drawn on top of each
-  other, or pushed outside the plot frame;
+* titles obscured by the toolbar, wrapped legends covering ticks or labels
+  left at desktop positions when the plot shrinks;
 * a studio edit (text, arrow) that undo/redo cannot step through exactly once;
 * studio edits that are visible on screen but missing from the registered
   report figure (the Dash figure prop not kept in sync);
-* the export dialog failing to produce an image.
+* a long filename losing the replicate number in the exported image or
+  in the separately rendered report figure.
 
 Artifacts: per-modality label geometry JSON + figure screenshot, and for the
 studio flow the history trace, the exported PNG and the report figure PNG.
@@ -16,11 +17,14 @@ studio flow the history trace, the exported PNG and the report figure PNG.
 from __future__ import annotations
 
 import base64
+import io
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
-from e2e_helpers import import_via_wizard, login, run_analysis
+from e2e_helpers import CallbackTracker, import_via_wizard, login, run_analysis
+from PIL import Image, ImageChops
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 if str(_TESTS_DIR) not in sys.path:
@@ -30,7 +34,7 @@ from synthetic_samples import _SAMPLE_BUILDERS  # noqa: E402
 
 _CASES = [("DSC", "dsc"), ("TGA", "tga"), ("DTA", "dta"), ("FTIR", "ftir"), ("RAMAN", "raman"), ("XRD", "xrd")]
 
-# Visible text boxes (annotations + legend) in graph pixels, measured from the DOM.
+# Visible text and controls in graph pixels, measured from the DOM.
 _GEOMETRY_JS = """sel => {
   const gd = document.querySelector(sel);
   const root = gd.getBoundingClientRect();
@@ -47,8 +51,16 @@ _GEOMETRY_JS = """sel => {
     }
   });
   const legend = gd.querySelector('.legend');
+  const title = gd.querySelector('.ms-studio-caption') || gd.querySelector('.gtitle');
+  const tools = gd.querySelector('.ms-studio');
   return {
     studio: !!gd.__msStudio,
+    host: box(gd.closest('.ms-result-graph').getBoundingClientRect()),
+    title: title && box(title.getBoundingClientRect()),
+    toolbar: tools && box(tools.getBoundingClientRect()),
+    buttons: [...gd.querySelectorAll('.ms-studio__btn')].map(b => box(b.getBoundingClientRect())),
+    axis: box(gd.querySelector('.xtitle').getBoundingClientRect()),
+    ticks: [...gd.querySelectorAll('.xtick text')].map(t => box(t.getBoundingClientRect())),
     plot: [s.l, s.t, s.l + s.w, s.t + s.h],
     texts: texts,
     legend: legend && gd._fullLayout.showlegend !== false ? box(legend.getBoundingClientRect()) : null,
@@ -61,18 +73,18 @@ def _overlap(a, b, pad=0.5):
     return not (a[2] - pad <= b[0] or b[2] - pad <= a[0] or a[3] - pad <= b[1] or b[3] - pad <= a[1])
 
 
-def _write_sample(tmp_path: Path, modality: str) -> Path:
+def _write_sample(tmp_path: Path, modality: str, filename: str | None = None) -> Path:
     file_name, builder = _SAMPLE_BUILDERS[modality]
-    path = tmp_path / file_name
+    path = tmp_path / (filename or file_name)
     path.write_text(builder().to_csv(index=False), encoding="utf-8", newline="")
     return path
 
 
-def _open_result(page, live_server, tmp_path, modality, slug, user):
+def _open_result(page, live_server, tmp_path, modality, slug, user, *, filename=None):
     login(page, live_server, user=user)
-    import_via_wizard(page, _write_sample(tmp_path, modality), modality=modality)
+    import_via_wizard(page, _write_sample(tmp_path, modality, filename), modality=modality)
     run_analysis(page, live_server, slug)
-    sel = f"#{slug}-result-figure .js-plotly-plot"
+    sel = f"#{slug}-result-figure .ms-result-graph .js-plotly-plot"
     page.wait_for_selector(sel, state="visible", timeout=30000)
     # The studio attaches and lays labels out at the real size after first draw.
     page.wait_for_function(
@@ -84,16 +96,23 @@ def _open_result(page, live_server, tmp_path, modality, slug, user):
     return sel
 
 
-@pytest.mark.parametrize(("modality", "slug"), _CASES, ids=[c[1] for c in _CASES])
-def test_result_figure_text_never_collides(page, page_errors, live_server, tmp_path, e2e_artifact, modality, slug):
-    sel = _open_result(page, live_server, tmp_path, modality, slug, f"e2e-layout-{slug}")
-    geo = page.evaluate(_GEOMETRY_JS, sel)
-
+def _check_geometry(geo):
     assert geo["studio"], "plot studio did not attach"
     labels = [t for t in geo["texts"] if t["name"] in ("ms-auto-label", "ms-auto-guide")]
     assert labels, "expected at least one data label on the synthetic sample"
 
     collisions = []
+    if _overlap(geo["title"], geo["toolbar"]):
+        collisions.append(("title", "toolbar"))
+    if geo["legend"] and _overlap(geo["legend"], geo["axis"]):
+        collisions.append(("legend", "axis"))
+    for tick in geo["ticks"]:
+        if _overlap(tick, geo["axis"]):
+            collisions.append(("tick", "axis"))
+    for box in (geo["title"], geo["toolbar"], *geo["buttons"]):
+        left, top, right, bottom = geo["host"]
+        assert left - 1 <= box[0] < box[2] <= right + 1, (box, geo["host"])
+        assert top - 1 <= box[1] < box[3] <= bottom + 1, (box, geo["host"])
     for i, a in enumerate(geo["texts"]):
         for b in geo["texts"][i + 1 :]:
             if _overlap(a["box"], b["box"]):
@@ -110,18 +129,35 @@ def test_result_figure_text_never_collides(page, page_errors, live_server, tmp_p
         if t["name"] == "ms-auto-guide":
             # Guide captions live in the band above the frame, never over the data.
             assert t["box"][3] <= plot[1] + 1, t
-    assert page_errors == []
+    return {"labels": sorted(t["text"] for t in labels), "collisions": collisions, "plot": plot}
 
-    out_dir = e2e_artifact(
-        {"modality": modality, "labels": sorted(t["text"] for t in labels), "collisions": collisions},
-        page=None,
+
+@pytest.mark.parametrize(("modality", "slug"), _CASES, ids=[c[1] for c in _CASES])
+def test_result_figure_text_never_collides(page, page_errors, live_server, tmp_path, e2e_artifact, modality, slug):
+    sel = _open_result(page, live_server, tmp_path, modality, slug, f"e2e-layout-{slug}")
+    desktop = _check_geometry(page.evaluate(_GEOMETRY_JS, sel))
+    figure = page.locator(f"#{slug}-result-figure")
+    screenshot = figure.screenshot()
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.wait_for_function(
+        """sel => {
+            const g = document.querySelector(sel);
+            return g && g.clientWidth < 375 && Math.abs(g._fullLayout.width - g.clientWidth) < 1;
+        }""",
+        arg=sel,
     )
-    page.locator(f"#{slug}-result-figure").screenshot(path=str(out_dir / "figure.png"))
+    page.locator(sel).evaluate("g => g.__msStudio.layoutBusy")
+    mobile = _check_geometry(page.evaluate(_GEOMETRY_JS, sel))
+    assert page_errors == []
+    out_dir = e2e_artifact({"modality": modality, **desktop, "mobile": mobile})
+    (out_dir / "figure.png").write_bytes(screenshot)
+    figure.screenshot(path=str(out_dir / "mobile.png"))
 
 
 def test_plot_studio_edit_undo_export_and_report(page, page_errors, live_server, tmp_path, e2e_artifact):
     slug = "tga"
-    sel = _open_result(page, live_server, tmp_path, "TGA", slug, "e2e-studio")
+    filename = "calcium-oxalate_10Kmin_dry-nitrogen_60ml-min_batch-124_replicate-02.csv"
+    sel = _open_result(page, live_server, tmp_path, "TGA", slug, "e2e-studio", filename=filename)
 
     def history():
         return page.evaluate(
@@ -187,7 +223,40 @@ def test_plot_studio_edit_undo_export_and_report(page, page_errors, live_server,
     # 8.5 cm at 96 css px/in, scaled ×300/96 → ~1004 px wide.
     assert 990 <= width <= 1020, width
 
+    # A correctly sized file used to contain a near-flat strip of data under
+    # the guide captions. Measure the actual plotting frame in the vector copy.
+    dialog = page.locator(f"{sel} .ms-studio-panel--export")
+    dialog.locator("select[aria-label='Format']").select_option("svg")
+    with page.expect_download() as download:
+        dialog.get_by_role("button", name="Download", exact=True).click()
+    svg_path = out_dir / "export.svg"
+    download.value.save_as(str(svg_path))
+    svg = ET.parse(svg_path).getroot()
+    frame = svg.find(".//{*}clipPath[@class='plotclip']/{*}rect")
+    plot_fraction = float(frame.attrib["height"]) / float(svg.attrib["viewBox"].split()[3])
+    assert plot_fraction >= 1 / 3
+    assert float(svg.attrib["width"]) == pytest.approx(321)
+    assert float(svg.attrib["height"]) == pytest.approx(242)
+    assert "E2E note" in "".join(svg.itertext())
+    # An SVG can contain the entire filename but clip the replicate number.
+    title = page.evaluate("""source => {
+        const svg = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+        svg.style.cssText = 'position:fixed;left:-10000px;top:0';
+        document.body.appendChild(svg);
+        try {
+            const canvas = svg.getBoundingClientRect();
+            const text = svg.querySelector('.gtitle');
+            const r = text.getBoundingClientRect();
+            return {text: text.textContent, left: r.left - canvas.left, top: r.top - canvas.top,
+                    right: canvas.right - r.right};
+        } finally { svg.remove(); }
+    }""", svg_path.read_text(encoding="utf-8"))
+    assert filename in title["text"]
+    assert min(title["left"], title["top"], title["right"]) >= -1, title
+
     # The report figure is rendered server-side from the synced Dash figure prop.
+    preview = page.locator(f"#{slug}-result-figure-artifacts img").first
+    original = preview.get_attribute("src")
     page.click(f"#{slug}-figure-use-report-btn")
     page.wait_for_function(
         "slug => (document.getElementById(slug + '-figure-artifact-status') || {}).textContent.includes('Report figure updated')",
@@ -198,14 +267,39 @@ def test_plot_studio_edit_undo_export_and_report(page, page_errors, live_server,
     graph_id = page.evaluate("sel => (document.querySelector(sel).closest('.dash-graph') || {}).id || null", sel)
     assert graph_id == "tga-result-plot-graph"
     page.wait_for_function(
-        "slug => document.querySelectorAll('#' + slug + '-result-figure-artifacts img').length > 0",
-        arg=slug,
+        """([slug, old]) => {
+            const src = document.querySelector('#' + slug + '-result-figure-artifacts img')?.src;
+            return src && src !== old;
+        }""",
+        arg=[slug, original],
         timeout=30000,
     )
-    src = page.evaluate("slug => document.querySelector('#' + slug + '-result-figure-artifacts img').src", slug)
-    if src.startswith("data:image/png;base64,"):
-        (out_dir / "report_figure.png").write_bytes(base64.b64decode(src.split(",", 1)[1]))
+    src = preview.get_attribute("src")
+    assert src.startswith("data:image/png;base64,")
+    report_png = base64.b64decode(src.split(",", 1)[1])
+    (out_dir / "report_figure.png").write_bytes(report_png)
+    # The server draws this copy independently of the browser's SVG. Check
+    # for a title with clear space around it, not an exact font or line count.
+    image = Image.open(io.BytesIO(report_png)).convert("L")
+    header = image.crop((0, 0, image.width, image.height // 10))
+    ink = ImageChops.difference(header, Image.new("L", header.size, image.getpixel((0, 0))))
+    bounds = ink.point(lambda value: 255 if value > 64 else 0).getbbox()
+    assert bounds and bounds[0] > 0 and bounds[1] > 0 and bounds[2] <= image.width - 2, (bounds, image.size)
+
+    # Opening the saved result must not auto-capture the unedited graph over
+    # the report. Read the preview again from the server after callbacks settle.
+    tracker = CallbackTracker(page)
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_selector(sel, timeout=30000)
+    tracker.wait_idle(quiet_ms=400)
+    assert not tracker.http_errors
+    page.reload(wait_until="domcontentloaded")
+    assert preview.get_attribute("src", timeout=30000) == src, "reopening changed the saved report figure"
     assert page_errors == []
 
-    assert (out_dir / "report_figure.png").exists(), "report figure preview was not a PNG data URL"
-    e2e_artifact({"history": trace, "export_width_px": width, "report_figure_registered": True}, page=page)
+    e2e_artifact(
+        {"history": trace, "export_width_px": width, "plot_fraction": round(plot_fraction, 2),
+         "svg_title": title, "report_title_bounds": bounds,
+         "report_figure_registered": True, "report_figure_preserved": True},
+        page=page,
+    )

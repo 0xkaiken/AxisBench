@@ -184,11 +184,11 @@ def test_report_export_embeds_the_figure_in_the_requested_theme():
     result_id = run.json()["result_id"]
     label = f"DTA Analysis - {dataset_key}"
 
-    def register(png: bytes, variants: dict[str, bytes] | None):
+    def register(png: bytes, variants: dict[str, bytes] | None, *, target=result_id):
         body = {"figure_png_base64": base64.b64encode(png).decode("ascii"), "figure_label": label, "replace": True}
         if variants is not None:
             body["theme_variants"] = {k: base64.b64encode(v).decode("ascii") for k, v in variants.items()}
-        response = client.post(f"/workspace/{project_id}/results/{result_id}/figure", json=body)
+        response = client.post(f"/workspace/{project_id}/results/{target}/figure", json=body)
         assert response.status_code == 200, response.text
         return response.json()
 
@@ -214,6 +214,19 @@ def test_report_export_embeds_the_figure_in_the_requested_theme():
 
     shown = client.get(f"/workspace/{project_id}/results/{result_id}/figure", params={"figure_key": label})
     assert shown.content == DARK_PNG
+
+    # A replay has its own report, even though Plot Studio sends the same
+    # dataset-based label when the user later chooses "Use in report".
+    base = f"/workspace/{project_id}/results"
+    replay = client.post(f"{base}/{result_id}/replay", json={})
+    assert replay.status_code == 200, replay.text
+    replay_id = replay.json()["result_id"]
+    replay_label = client.get(f"{base}/{replay_id}").json()["figure_artifacts"]["report_figure_key"]
+    assert replay_label and replay_label != label
+    assert register(LIGHT_PNG, None, target=replay_id)["figure_key"] == replay_label
+    assert client.get(f"{base}/{replay_id}/figure", params={"figure_key": replay_label}).content == LIGHT_PNG
+    assert client.get(f"{base}/{result_id}/figure", params={"figure_key": label}).content == DARK_PNG
+    assert _report_image_tones(export("light")["artifact_base64"]) == ["light"]
 
     # Replaced by a capture without a variant: the old light image must not survive.
     register(DARK_PNG, None)

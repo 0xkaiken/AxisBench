@@ -8,6 +8,7 @@ recipe diff between two DSC runs with different smoothing.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -373,6 +374,44 @@ def test_compare_recipe_diff_lists_smoothing_window_change(
     _run_dsc(page, live_server, key_a)  # default Savitzky-Golay window (11)
     _run_dsc(page, live_server, key_b, window=25)
 
+    # Select A while B's draft is still in the controls. Hold only the redraw:
+    # neither the old recipe nor the old plot may be used for the new result.
+    recipe_link = page.locator("#dsc-result-processing .recipe-download")
+    use_in_report = page.locator("#dsc-figure-use-report-btn")
+    expect(recipe_link).to_have_attribute("download", f"{key_b}.recipe.json", timeout=20000)
+    expect(use_in_report).to_be_visible()
+    page.click("#dsc-left-tabs .nav-link:has-text('Setup')")
+    pending = []
+
+    def is_redraw(request):
+        return "_dash-update-component" in request.url and "dsc-result-processing.children" in request.post_data_json["output"]
+
+    def delay_redraw(route):
+        if is_redraw(route.request):
+            pending.append(route)
+        else:
+            route.continue_()
+
+    page.context.route("**/_dash-update-component*", delay_redraw)
+    try:
+        with page.expect_request(is_redraw, timeout=10000):
+            page.select_option("#dsc-dataset-select", key_a)
+        expect(page.locator(".ms-results-surface .dash-spinner")).to_be_in_viewport()
+        expect(recipe_link).to_be_hidden()
+        expect(use_in_report).to_be_hidden()
+    finally:
+        for route in pending:
+            route.continue_()
+        page.context.unroute("**/_dash-update-component*", delay_redraw)
+    assert pending
+
+    with page.expect_download() as download:
+        recipe_link.click()
+    exported = download.value.path().read_bytes()
+    recipe = json.loads(exported)
+    assert recipe["dataset_key"] == key_a
+    assert recipe["parameters"]["signal_pipeline"]["smoothing"]["window_length"] == 11
+
     page.goto(f"{live_server}/app/compare", wait_until="domcontentloaded")
     # Options load asynchronously (results carrying a recorded recipe).
     page.wait_for_function(
@@ -399,6 +438,16 @@ def test_compare_recipe_diff_lists_smoothing_window_change(
     assert window_rows[0]["right"] == "25"
     assert window_rows[0]["status"] == "changed"
     expect(page.locator("#compare-recipe-diff-output")).to_contain_text("parameter difference(s)")
+
+    # Old numbers and input hashes must disappear when either side changes.
+    page.select_option("#compare-recipe-right", left)
+    expect(page.locator("#compare-recipe-diff-output")).to_be_empty()
+    page.select_option("#compare-recipe-left", right)
+    page.click("#compare-recipe-diff-btn")
+    page.wait_for_selector("#compare-recipe-diff-table", timeout=15000)
+    reverse = _dataset_rows(page, "#compare-recipe-diff-table")
+    assert [(r["left"], r["right"]) for r in reverse if r["path"].endswith("smoothing.window_length")] == [("25", "11")]
     assert page_errors == [], page_errors
 
-    e2e_artifact({"differences": diff_rows}, page=page)
+    out = e2e_artifact({"differences": diff_rows, "reversed": reverse, "exported_input": recipe["dataset_key"]}, page=page)
+    (out / "recipe.json").write_bytes(exported)

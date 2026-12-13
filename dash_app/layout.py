@@ -21,6 +21,7 @@ NAV_PRIMARY_DEF: list[tuple[str, str, str]] = [
     ("nav.project", "project", "/project"),
     ("nav.report", "report", "/export"),
     ("nav.compare", "compare", "/compare"),
+    ("nav.explore", "explore", "/explore"),
 ]
 
 NAV_ANALYSIS_DEF: list[tuple[str, str, str]] = [
@@ -93,45 +94,72 @@ def _nav_section(locale: str, title_key: str, defs: list[tuple[str, str, str]]) 
     )
 
 
-def _sidebar_controls(locale: str, theme: str) -> html.Div:
-    theme = theme if theme in ("light", "dark") else "light"
-    next_is_dark = theme == "light"
+@callback(
+    Output("theme-toggle", "children"),
+    Output("theme-toggle", "title"),
+    Input("ui-theme", "data"),
+    Input("ui-locale", "data"),
+    prevent_initial_call=True,
+)
+def render_theme_button(theme: str | None, locale: str | None) -> tuple[list, str]:
+    next_is_dark = theme != "dark"
     tip = t(locale, "ui.theme_use_dark" if next_is_dark else "ui.theme_use_light")
-    label_cur = t(locale, "ui.theme_current_light" if theme == "light" else "ui.theme_current_dark")
+    label = t(locale, "ui.theme_current_light" if next_is_dark else "ui.theme_current_dark")
+    return [
+        html.I(className="bi bi-moon-stars" if next_is_dark else "bi bi-sun"),
+        html.Span(label, className="ms-2 sidebar-theme-btn-text"),
+    ], tip
+
+
+def _sidebar_controls(locale: str, theme: str) -> html.Div:
+    button, tip = render_theme_button(theme, locale)
     return html.Div(
         [
+            html.Button(
+                [
+                    html.I(className="bi bi-search", **{"aria-hidden": "true"}),
+                    t(locale, "nav.find_page"),
+                    html.Kbd("Ctrl K", **{"aria-hidden": "true"}),
+                ],
+                type="button",
+                className="page-finder-toggle",
+                **{
+                    "aria-haspopup": "dialog",
+                    "aria-keyshortcuts": "Control+K Meta+K",
+                    "data-label": t(locale, "nav.find_page"),
+                    "data-placeholder": t(locale, "nav.search_hint"),
+                    "data-empty": t(locale, "nav.no_match"),
+                    "data-keys": t(locale, "nav.find_keys"),
+                    "data-close": t(locale, "nav.close"),
+                },
+            ),
             html.Div(
                 t(locale, "ui.theme_hint"),
                 className="sidebar-control-group-label",
             ),
             dbc.Button(
-                [
-                    html.I(className=("bi bi-moon-stars" if next_is_dark else "bi bi-sun")),
-                    html.Span(label_cur, className="ms-2 sidebar-theme-btn-text"),
-                ],
+                button,
                 id="theme-toggle",
                 color="light",
                 outline=True,
                 size="sm",
-                className="sidebar-theme-btn w-100 mb-2",
+                className="sidebar-theme-btn w-100",
                 n_clicks=0,
                 title=tip,
             ),
-            html.Div(
+            html.Label(
                 t(locale, "ui.language"),
+                htmlFor="locale-select",
                 className="sidebar-control-group-label",
             ),
             html.Div(
-                dcc.Dropdown(
+                dbc.Select(
                     id="locale-select",
                     options=[
                         {"label": "English", "value": "en"},
                         {"label": "Türkçe", "value": "tr"},
                     ],
                     value=normalize_locale(locale),
-                    clearable=False,
-                    searchable=False,
-                    className="ta-dropdown ta-dropdown--sidebar",
                 ),
                 className="sidebar-locale-wrap",
             ),
@@ -160,6 +188,12 @@ def build_sidebar_inner(locale: str, theme: str) -> html.Div:
                                 className="sidebar-collapse-toggle",
                                 title=t(loc, "nav.collapse_sidebar"),
                                 **{"aria-expanded": "true", "aria-controls": "sidebar-inner"},
+                            ),
+                            html.Button(
+                                html.I(className="bi bi-x-lg", **{"aria-hidden": "true"}),
+                                type="button",
+                                className="mobile-nav-close",
+                                **{"aria-label": t(loc, "nav.close")},
                             ),
                         ],
                         className="sidebar-brand-row",
@@ -209,11 +243,19 @@ def _mobile_topbar() -> html.Div:
         [
             html.Button(
                 [html.Span(className="mobile-nav-toggle__bar") for _ in range(3)],
+                id="mobile-nav-toggle",
                 type="button",
                 className="mobile-nav-toggle",
-                **{"aria-label": "Menu", "aria-expanded": "false", "aria-controls": "sidebar-inner"},
+                **{"aria-label": t("en", "nav.menu"), "aria-expanded": "false", "aria-controls": "sidebar-inner"},
             ),
             html.Span("AxisBench", className="mobile-topbar__brand"),
+            html.Button(
+                html.I(className="bi bi-search", **{"aria-hidden": "true"}),
+                type="button",
+                id="mobile-find-page",
+                className="page-finder-toggle",
+                **{"aria-label": t("en", "nav.find_page"), "aria-haspopup": "dialog"},
+            ),
         ],
         className="mobile-topbar",
     )
@@ -236,6 +278,7 @@ def _sidebar_expand_toggle() -> html.Button:
 def build_layout() -> html.Div:
     return html.Div(
         [
+            html.A(t("en", "nav.skip"), id="skip-workbench", href="#workbench-main"),
             dcc.Store(id="project-id", storage_type="session"),
             dcc.Store(id="workspace-data", storage_type="memory"),
             dcc.Store(id="workspace-refresh", storage_type="memory", data=0),
@@ -252,8 +295,10 @@ def build_layout() -> html.Div:
                     html.Div(className="mobile-nav-backdrop", **{"aria-hidden": "true"}),
                     html.Div(_sidebar(), className="sidebar-container"),
                     _sidebar_expand_toggle(),
-                    html.Div(
+                    html.Main(
                         [dash.page_container],
+                        id="workbench-main",
+                        tabIndex=-1,
                         className="main-content",
                     ),
                 ],
@@ -266,21 +311,24 @@ def build_layout() -> html.Div:
 def register_clientside_theme(app: dash.Dash) -> None:
     app.clientside_callback(
         """
-        function(theme) {
+        function(theme, locale) {
             const t = (theme === 'dark') ? 'dark' : 'light';
             document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.lang = locale === 'tr' ? 'tr' : 'en';
             return '';
         }
         """,
         Output("_clientside-theme-holder", "children"),
         Input("ui-theme", "data"),
+        Input("ui-locale", "data"),
     )
 
 
 @callback(
     Output("sidebar-inner", "children"),
     Input("ui-locale", "data"),
-    Input("ui-theme", "data"),
+    # A late theme redraw of the whole sidebar can reset an in-flight language selection.
+    State("ui-theme", "data"),
 )
 def render_sidebar(locale: str | None, theme: str | None) -> html.Div:
     th = theme if theme in ("light", "dark") else "light"
@@ -290,11 +338,15 @@ def render_sidebar(locale: str | None, theme: str | None) -> html.Div:
 @callback(
     Output("sidebar-expand-toggle", "title"),
     Output("sidebar-expand-label", "children"),
+    Output("mobile-nav-toggle", "aria-label"),
+    Output("mobile-find-page", "aria-label"),
+    Output("skip-workbench", "children"),
     Input("ui-locale", "data"),
 )
-def localize_sidebar_expand(locale: str | None) -> tuple[str, str]:
-    label = t(normalize_locale(locale), "nav.expand_sidebar")
-    return label, label
+def localize_navigation(locale: str | None) -> tuple[str, ...]:
+    loc = normalize_locale(locale)
+    label = t(loc, "nav.expand_sidebar")
+    return label, label, t(loc, "nav.menu"), t(loc, "nav.find_page"), t(loc, "nav.skip")
 
 
 @callback(
@@ -350,13 +402,15 @@ def _persist_settings_best_effort(**updates) -> None:
     Output("ui-theme", "data", allow_duplicate=True),
     Output("ui-locale", "data", allow_duplicate=True),
     Output("ui-settings-hydrated", "data"),
-    Input("url", "pathname"),
+    # Hydrate on mount, not on every page switch. Locale listeners would
+    # otherwise wait for a redundant server callback on every navigation.
+    Input("ui-settings-hydrated", "id"),
     State("ui-settings-hydrated", "data"),
     State("ui-theme", "data"),
     State("ui-locale", "data"),
     prevent_initial_call="initial_duplicate",
 )
-def hydrate_user_settings(_pathname, hydrated, current_theme, current_locale):
+def hydrate_user_settings(_store_id, hydrated, current_theme, current_locale):
     """Seed session theme/locale from the owner's durable settings (PR-28).
 
     Runs once per session: the first navigation fetches the persisted
@@ -453,7 +507,7 @@ def refresh_sidebar_history(project_id, _refresh, locale):
         detail = item.get("details", "")
         label = f"{action}"
         if detail:
-            label += f" — {detail}"
+            label += f": {detail}"
         items.append(
             html.Li(
                 [html.Small(ts, className="d-block text-muted sidebar-history-ts"), html.Span(label)],

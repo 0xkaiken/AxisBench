@@ -45,11 +45,8 @@ from dash_app.components.analysis_boilerplate import (
 )
 from dash_app.components.analysis_page import (
     analysis_page_stores,
-    capture_result_figure_from_layout,
     register_result_figure_from_layout_children,
     dataset_selection_card,
-    dataset_selector_block,
-    eligible_datasets,
     empty_result_msg,
     execute_card,
     interpret_run_result,
@@ -62,7 +59,8 @@ from dash_app.components.analysis_page import (
     result_placeholder_card,
     workflow_template_card,
 )
-from dash_app.components.chrome import page_header
+from dash_app.components.analysis_selection import analysis_result_column, register_analysis_selection
+from dash_app.components.chrome import PageLabels, page_header
 from dash_app.components.page_guidance import page_intro
 from dash_app.components.match_reference_details import reference_details_row
 from dash_app.components.data_preview import dataset_table
@@ -121,6 +119,7 @@ from core.plotting import apply_materialscope_plot_theme, primary_y_range, spars
 from utils.i18n import normalize_ui_locale, translate_ui
 
 dash.register_page(__name__, path="/raman", title="RAMAN Analysis - AxisBench")
+_labels = PageLabels()
 
 _RAMAN_WORKFLOW_TEMPLATES = [
     {"id": "raman.general", "label": "General Raman"},
@@ -1012,7 +1011,7 @@ def _raman_left_column_tabs() -> dbc.Tabs:
 # ---------------------------------------------------------------------------
 
 layout = html.Div(
-    analysis_page_stores("raman-refresh", "raman-latest-result-id")
+    analysis_page_stores("raman")
     + [
         dcc.Store(id="raman-figure-captured", data={}),
         dcc.Store(id="raman-figure-artifact-refresh", data=0),
@@ -1033,21 +1032,20 @@ layout = html.Div(
                     [_raman_left_column_tabs()],
                     md=4,
                 ),
-                dbc.Col(
+                analysis_result_column(
+                    "raman",
                     [
                         _raman_result_section(result_placeholder_card("raman-result-analysis-summary"), role="context"),
                         _raman_result_section(html.Div(id="raman-result-metrics", className="mb-2"), role="context"),
-                        _raman_result_section(html.Div(id="raman-result-quality", className="mb-2"), role="support"),
+                        _raman_result_section(html.Div(id="raman-result-quality", tabIndex=-1, className="mb-2"), role="support"),
                         _raman_result_section(build_figure_artifact_surface("raman"), role="hero"),
                         _raman_result_section(html.Div(id="raman-result-top-match", className="mb-2"), role="support"),
                         _raman_result_section(html.Div(id="raman-result-peak-cards", className="mb-2"), role="support"),
-                        _raman_result_section(html.Div(id="raman-result-match-table", className="mb-2"), role="support"),
-                        _raman_result_section(html.Div(id="raman-result-processing", className="mb-2"), role="support"),
+                        _raman_result_section(html.Div(id="raman-result-match-table", tabIndex=-1, className="mb-2"), role="support"),
+                        _raman_result_section(html.Div(id="raman-result-processing", tabIndex=-1, className="mb-2"), role="support"),
                         _raman_result_section(html.Div(id="raman-result-raw-metadata", className="mb-2"), role="support"),
                         _raman_result_section(build_literature_compare_card(id_prefix="raman"), role="secondary"),
                     ],
-                    md=8,
-                    className="ms-results-surface",
                 ),
             ]
         ),
@@ -1102,11 +1100,10 @@ def render_raman_locale_chrome(locale_data, template_id):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-tab-setup-shell", "label"),
     Output("raman-tab-processing-shell", "label"),
     Output("raman-tab-run-shell", "label"),
-    Input("ui-locale", "data"),
 )
 def render_raman_tab_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1117,10 +1114,9 @@ def render_raman_tab_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-workflow-guide-title", "children"),
     Output("raman-workflow-guide-body", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_workflow_guide_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1142,10 +1138,9 @@ def render_raman_workflow_guide_chrome(locale_data):
     return translate_ui(loc, f"{pfx}.title"), body
 
 
-@callback(
+@_labels.section(
     Output("raman-raw-quality-card-title", "children"),
     Output("raman-raw-quality-card-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_raw_quality_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1187,7 +1182,7 @@ def render_raman_raw_quality_panel(project_id, dataset_key, _refresh, locale_dat
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-plot-card-title", "children"),
     Output("raman-plot-card-hint", "children"),
     Output("raman-plot-legend-mode-label", "children"),
@@ -1210,7 +1205,6 @@ def render_raman_raw_quality_panel(project_id, dataset_key, _refresh, locale_dat
     Output("raman-plot-y-range-enabled", "label"),
     Output("raman-plot-y-min", "placeholder"),
     Output("raman-plot-y-max", "placeholder"),
-    Input("ui-locale", "data"),
 )
 def render_raman_plot_settings_chrome(locale_data):
     chrome = spectral_plot_settings_chrome(_loc(locale_data))
@@ -1311,35 +1305,7 @@ def update_raman_plot_settings(
 # ---------------------------------------------------------------------------
 
 
-@callback(
-    Output("raman-dataset-selector-area", "children"),
-    Output("raman-run-btn", "disabled"),
-    Input("project-id", "data"),
-    Input("raman-refresh", "data"),
-    Input("ui-locale", "data"),
-)
-def load_eligible_datasets(project_id, _refresh, locale_data):
-    loc = _loc(locale_data)
-    if not project_id:
-        return html.P(translate_ui(loc, "dash.analysis.workspace_inactive"), className="text-muted"), True
-
-    from dash_app.api_client import workspace_datasets
-
-    try:
-        payload = workspace_datasets(project_id)
-    except Exception as exc:
-        return dbc.Alert(translate_ui(loc, "dash.analysis.error_loading_datasets", error=str(exc)), color="danger"), True
-
-    all_datasets = payload.get("datasets", [])
-    return dataset_selector_block(
-        selector_id="raman-dataset-select",
-        empty_msg=translate_ui(loc, "dash.analysis.raman.empty_import"),
-        eligible=eligible_datasets(all_datasets, _RAMAN_ELIGIBLE_TYPES),
-        all_datasets=all_datasets,
-        eligible_types=_RAMAN_ELIGIBLE_TYPES,
-        active_dataset=payload.get("active_dataset"),
-        locale_data=locale_data,
-    )
+register_analysis_selection("RAMAN", _RAMAN_ELIGIBLE_TYPES)
 
 
 # ---------------------------------------------------------------------------
@@ -1347,7 +1313,7 @@ def load_eligible_datasets(project_id, _refresh, locale_data):
 # ---------------------------------------------------------------------------
 
 
-@callback(
+@_labels.section(
     Output("raman-preset-card-title", "children"),
     Output("raman-preset-help", "children"),
     Output("raman-preset-select-label", "children"),
@@ -1358,7 +1324,6 @@ def load_eligible_datasets(project_id, _refresh, locale_data):
     Output("raman-preset-save-btn", "children"),
     Output("raman-preset-saveas-btn", "children"),
     Output("raman-preset-save-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_preset_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1679,13 +1644,12 @@ def render_raman_preset_dirty_flag(
 # ---------------------------------------------------------------------------
 
 
-@callback(
+@_labels.section(
     Output("raman-processing-history-title", "children"),
     Output("raman-processing-history-hint", "children"),
     Output("raman-processing-undo-btn", "children"),
     Output("raman-processing-redo-btn", "children"),
     Output("raman-processing-reset-btn", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_processing_history_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1698,7 +1662,7 @@ def render_raman_processing_history_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-smoothing-card-title", "children"),
     Output("raman-smoothing-card-hint", "children"),
     Output("raman-smooth-method-label", "children"),
@@ -1706,7 +1670,6 @@ def render_raman_processing_history_chrome(locale_data):
     Output("raman-smooth-polyorder-label", "children"),
     Output("raman-smooth-sigma-label", "children"),
     Output("raman-smooth-method", "options"),
-    Input("ui-locale", "data"),
 )
 def render_raman_smoothing_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1726,7 +1689,7 @@ def render_raman_smoothing_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-baseline-card-title", "children"),
     Output("raman-baseline-card-hint", "children"),
     Output("raman-baseline-method-label", "children"),
@@ -1736,7 +1699,6 @@ def render_raman_smoothing_chrome(locale_data):
     Output("raman-baseline-region-enable-hint", "children"),
     Output("raman-baseline-region-min-label", "children"),
     Output("raman-baseline-region-max-label", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_baseline_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1753,12 +1715,11 @@ def render_raman_baseline_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-normalization-card-title", "children"),
     Output("raman-normalization-card-hint", "children"),
     Output("raman-norm-method-label", "children"),
     Output("raman-norm-method", "options"),
-    Input("ui-locale", "data"),
 )
 def render_raman_normalization_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1775,13 +1736,12 @@ def render_raman_normalization_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-peak-card-title", "children"),
     Output("raman-peak-card-hint", "children"),
     Output("raman-peak-prominence-label", "children"),
     Output("raman-peak-distance-label", "children"),
     Output("raman-peak-max-peaks-label", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_peak_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1794,14 +1754,13 @@ def render_raman_peak_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-similarity-card-title", "children"),
     Output("raman-similarity-card-hint", "children"),
     Output("raman-sim-metric-label", "children"),
     Output("raman-sim-metric", "options"),
     Output("raman-sim-top-n-label", "children"),
     Output("raman-sim-minimum-score-label", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_similarity_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1819,7 +1778,7 @@ def render_raman_similarity_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("raman-depth-card-title", "children"),
     Output("raman-depth-card-hint", "children"),
     Output("raman-axis-target-label", "children"),
@@ -1829,7 +1788,6 @@ def render_raman_similarity_chrome(locale_data):
     Output("raman-laser-wavelength-label", "children"),
     Output("raman-regions-label", "children"),
     Output("raman-regions-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_depth_chrome(locale_data):
     loc = _loc(locale_data)
@@ -2126,7 +2084,7 @@ def toggle_raman_processing_history_buttons(undo_stack, redo_stack):
 @callback(
     Output("raman-run-status", "children"),
     Output("raman-refresh", "data", allow_duplicate=True),
-    Output("raman-latest-result-id", "data", allow_duplicate=True),
+    Output("raman-new-result-id", "data"),
     Output("workspace-refresh", "data", allow_duplicate=True),
     Input("raman-run-btn", "n_clicks"),
     State("project-id", "data"),
@@ -2290,25 +2248,7 @@ def display_result(result_id, _refresh, ui_theme, locale_data, plot_settings, pr
     table_area = _build_match_table(rows, loc, summary=summary)
 
     proc_view = processing_details_section(
-        processing,
-        extra_lines=[
-            html.P(translate_ui(loc, "dash.analysis.raman.baseline", detail=processing.get("signal_pipeline", {}).get("baseline", {}))),
-            html.P(translate_ui(loc, "dash.analysis.raman.normalization", detail=processing.get("signal_pipeline", {}).get("normalization", {}))),
-            html.P(translate_ui(loc, "dash.analysis.raman.axis_conversion", detail=processing.get("signal_pipeline", {}).get("axis_conversion", {}))),
-            html.P(translate_ui(loc, "dash.analysis.raman.region_integration", detail=processing.get("analysis_steps", {}).get("region_integration", {}))),
-            html.P(translate_ui(loc, "dash.analysis.raman.peak_detection", detail=processing.get("analysis_steps", {}).get("peak_detection", {}))),
-            html.P(translate_ui(loc, "dash.analysis.raman.similarity_matching", detail=processing.get("analysis_steps", {}).get("similarity_matching", {}))),
-            html.P(
-                translate_ui(
-                    loc,
-                    "dash.analysis.raman.library",
-                    mode=processing.get("method_context", {}).get("library_access_mode", na),
-                    source=processing.get("method_context", {}).get("library_result_source", na),
-                ),
-                className="mb-0",
-            ),
-        ],
-        locale_data=locale_data,
+        processing, recipe=detail.get("recipe"), result_id=result_id, locale_data=locale_data,
     )
 
     return (
@@ -2449,14 +2389,16 @@ def _raman_fetch_figure_preview_data_urls(project_id: str, result_id: str, figur
     return out
 
 
-@callback(
+@_labels.section(
     Output("raman-figure-save-snapshot-btn", "children"),
     Output("raman-figure-use-report-btn", "children"),
     Output("raman-figure-artifacts-summary", "children"),
-    Input("ui-locale", "data"),
 )
 def render_raman_figure_artifact_button_labels(locale_data):
     return figure_artifact_button_labels(_loc(locale_data))
+
+
+_labels.register()
 
 
 @callback(
@@ -2566,24 +2508,6 @@ def raman_figure_snapshot_or_report_figure(_snap_clicks, _report_clicks, latest_
 # ---------------------------------------------------------------------------
 # Figure capture
 # ---------------------------------------------------------------------------
-
-
-@callback(
-    Output("raman-figure-captured", "data"),
-    Input("raman-latest-result-id", "data"),
-    Input("project-id", "data"),
-    Input("raman-result-figure", "children"),
-    State("raman-figure-captured", "data"),
-    prevent_initial_call=True,
-)
-def capture_raman_figure(result_id, project_id, figure_children, captured):
-    return capture_result_figure_from_layout(
-        result_id=result_id,
-        project_id=project_id,
-        figure_children=figure_children,
-        captured=captured,
-        analysis_type="RAMAN",
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -3280,4 +3204,3 @@ def _build_match_table(rows: list, loc: str, *, summary: dict | None = None) -> 
             ),
         ]
     )
-

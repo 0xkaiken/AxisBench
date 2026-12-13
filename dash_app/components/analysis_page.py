@@ -7,6 +7,7 @@ specialised cards, extra selectors) stays inside each page module.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import dash_bootstrap_components as dbc
@@ -15,6 +16,7 @@ import plotly.graph_objects as go
 
 from core.figure_layout import prepare_for_export
 from core.figure_render import render_plotly_figure_png
+from dash_app.components.recipe_check import method_download, recipe_check, recorded_library
 from utils.i18n import normalize_ui_locale, translate_ui
 
 
@@ -47,7 +49,7 @@ def metrics_row(
     heading: str | None = None,
     locale_data: str | None = None,
 ) -> html.Div:
-    """Row of metric cards with a heading.
+    """A single, responsive set of labelled readings under a heading.
 
     Parameters
     ----------
@@ -58,12 +60,16 @@ def metrics_row(
     """
     loc = _loc(locale_data)
     resolved_heading = heading if heading is not None else translate_ui(loc, "dash.analysis.result_summary")
-    cards = [
-        dbc.Col(metric_card(_metric_label(locale_data, label), value), md=max(3, 12 // max(len(pairs), 1)))
+    readings = [
+        html.Div([
+            html.Dt(_metric_label(locale_data, label)),
+            html.Dd(value, className="reading-text" if len(str(value)) > 11 else ""),
+        ])
         for label, value in pairs
     ]
     return html.Div(
-        [html.H5(resolved_heading, className="mb-3"), dbc.Row(cards, className="g-3")]
+        [html.H5(resolved_heading), html.Dl(readings, className="result-readings")],
+        className="result-overview",
     )
 
 
@@ -96,6 +102,7 @@ def dataset_selector_block(
     eligible_types: set[str],
     active_dataset: str | None = None,
     locale_data: str | None = None,
+    persistence: str | None = None,
 ) -> tuple[html.Div, bool]:
     """Build the dataset selector area and disabled state.
 
@@ -108,7 +115,7 @@ def dataset_selector_block(
     loc = _loc(locale_data)
     if not eligible:
         type_labels = ", ".join(sorted(eligible_types))
-        text = translate_ui(loc, "dash.analysis.no_eligible_prefix", types=type_labels, empty=empty_msg)
+        text = translate_ui(loc, "dash.analysis.no_eligible_prefix", types=type_labels, empty=empty_msg) if all_datasets else empty_msg
         placeholder = dbc.Select(
             id=selector_id,
             options=[],
@@ -131,6 +138,8 @@ def dataset_selector_block(
         options=options,
         value=default_value or (options[0]["value"] if options else None),
         className="ta-dataset-select",
+        persistence=persistence,
+        persistence_type="session",
     )
     type_labels = ", ".join(sorted(eligible_types))
     info = html.P(
@@ -143,7 +152,7 @@ def dataset_selector_block(
         ),
         className="text-muted small mt-2",
     )
-    return html.Div([selector, info], className="ta-dataset-selector-block"), False
+    return html.Div([selector, info if len(eligible) < len(all_datasets) else None], className="ta-dataset-selector-block"), False
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +177,8 @@ def dataset_selection_card(selector_area_id: str, *, card_title_id: str) -> dbc.
     return dbc.Card(
         dbc.CardBody(
             [
-                html.H5(id=card_title_id, children="", className="mb-3"),
+                html.Label(id=card_title_id, htmlFor=selector_placeholder[0].id if selector_placeholder else None,
+                           className="analysis-field-label"),
                 html.Div(selector_placeholder, id=selector_area_id),
             ]
         ),
@@ -188,7 +198,7 @@ def workflow_template_card(
     return dbc.Card(
         dbc.CardBody(
             [
-                html.H5(id=card_title_id, children="", className="mb-3"),
+                html.Label(id=card_title_id, htmlFor=select_id, className="analysis-field-label"),
                 dbc.Select(id=select_id, options=options, value=default_value),
                 html.P("", className="text-muted small mt-2", id=description_id),
             ]
@@ -203,7 +213,7 @@ def execute_card(status_id: str, button_id: str, *, card_title_id: str) -> dbc.C
         dbc.CardBody(
             [
                 html.H5(id=card_title_id, children="", className="mb-3"),
-                html.Div(id=status_id),
+                html.Div(id=status_id, role="status"),
                 html.Div(
                     [
                         dbc.Spinner(size="sm", spinner_class_name="run-progress-spinner"),
@@ -253,14 +263,15 @@ def run_failure_alert(exc: Exception, *, locale_data: str | None = None) -> dbc.
 
 def result_placeholder_card(div_id: str) -> dbc.Card:
     """Generic card wrapping a result display div."""
-    return dbc.Card(dbc.CardBody(html.Div(id=div_id)), className="mb-4")
+    return dbc.Card(dbc.CardBody(html.Div(id=div_id, tabIndex=-1)), className="mb-4")
 
 
-def analysis_page_stores(refresh_id: str, latest_result_id: str) -> list[dcc.Store]:
-    """Two ``dcc.Store`` elements needed by every analysis page."""
+def analysis_page_stores(slug: str) -> list[dcc.Store]:
+    """Only a new execution may trigger automatic capture, not a restored view."""
     return [
-        dcc.Store(id=refresh_id, data=0),
-        dcc.Store(id=latest_result_id),
+        dcc.Store(id=f"{slug}-refresh", data=0),
+        dcc.Store(id=f"{slug}-latest-result-id"),
+        dcc.Store(id=f"{slug}-new-result-id"),
     ]
 
 
@@ -485,15 +496,17 @@ def register_result_figure_from_layout_children(
 
 
 def finalized_validation_warning_issue_counts(validation: dict[str, Any] | None) -> tuple[int, int]:
-    """Warning/issue counts for UI: derive from list payloads only.
-
-    Keeps run banners, badges, and bullet lists aligned when stored
-    ``warning_count`` / ``issue_count`` disagree with ``warnings`` / ``issues``.
-    """
+    """Prefer the final lists; the Run API only returns a ValidationSummary."""
     v = validation if isinstance(validation, dict) else {}
-    warnings = v.get("warnings") if isinstance(v.get("warnings"), list) else []
-    issues = v.get("issues") if isinstance(v.get("issues"), list) else []
-    return len(warnings), len(issues)
+
+    def count(name: str) -> int:
+        items = v.get(f"{name}s")
+        if isinstance(items, list):
+            return len(items)
+        total = v.get(f"{name}_count")
+        return total if isinstance(total, int) and total > 0 else 0
+
+    return count("warning"), count("issue")
 
 
 def interpret_run_result(result: dict[str, Any], *, locale_data: str | None = None) -> tuple[Any, bool, str | None]:
@@ -544,48 +557,87 @@ def interpret_run_result(result: dict[str, Any], *, locale_data: str | None = No
 # Processing details
 # ---------------------------------------------------------------------------
 
+def _method_label(token: str, loc: str) -> str:
+    key = f"dash.method.{token}"
+    translated = translate_ui(loc, key)
+    return token.replace("_", " ") if translated == key else translated
+
+
+def _step_summary(step: str, config: dict, loc: str) -> str:
+    """Describe recorded settings, not the current controls or inferred defaults."""
+    if config.get("enabled") is False:
+        return _method_label("disabled", loc)
+    if config.get("applied") is False:
+        return _method_label("not_applied", loc)
+    method = config.get("method") or config.get("metric") or config.get("target")
+    if method:
+        label = _method_label(str(method), loc)
+        if step == "smoothing":
+            if method in {"off", "none"}:
+                return _method_label("disabled", loc)
+            if method == "gaussian":
+                # TGA can keep a separate point window for its DTG filter.
+                if config.get("sigma_celsius") is not None:
+                    return f"{label}, \u03c3 = {config['sigma_celsius']} \u00b0C"
+                if config.get("sigma") is not None:
+                    return translate_ui(loc, "dash.method.sigma", method=label, n=config["sigma"])
+                return label
+            # A physical window takes precedence over a fallback point count.
+            if config.get("window_celsius") is not None:
+                return f"{label}, {config['window_celsius']} \u00b0C"
+            if config.get("window_deg") is not None:
+                return f"{label}, {config['window_deg']}\u00b0"
+            if config.get("window_length") is not None:
+                return translate_ui(loc, "dash.method.window", method=label, n=config["window_length"])
+        return label
+    if step == "peak_detection":
+        if config.get("direction"):
+            return _method_label(str(config["direction"]), loc)
+        directions = [name for name in ("endothermic", "exothermic") if config.get(f"detect_{name}")]
+        if directions:
+            return " + ".join(_method_label(name, loc) for name in directions)
+        if config.get("prominence") is not None:
+            return translate_ui(loc, "dash.method.prominence", value=config["prominence"])
+    if config.get("enabled") is True:
+        return _method_label("requested", loc)
+    return translate_ui(loc, "dash.method.count", n=len(config))
+
+
 def processing_details_section(
     processing: dict,
     *,
+    recipe: dict | None = None,
+    result_id: str | None = None,
     extra_lines: list[html.P] | None = None,
     locale_data: str | None = None,
 ) -> html.Div:
-    """Render processing details shared by all modality pages.
-
-    Parameters
-    ----------
-    processing : dict
-        The ``processing`` payload from the result detail response.
-    extra_lines : list of html.P, optional
-        Modality-specific lines appended after the shared ones.
-    locale_data : ``ui-locale`` store value for translation.
-    """
+    """Show the effective processing record separately from the replay recipe."""
     loc = _loc(locale_data)
-    signal_pipeline = processing.get("signal_pipeline", {})
-
-    lines: list[Any] = [
-        html.H5(translate_ui(loc, "dash.analysis.processing_title"), className="mb-3"),
-        html.P(
-            translate_ui(
-                loc,
-                "dash.analysis.processing_workflow",
-                label=processing.get("workflow_template_label", translate_ui(loc, "dash.analysis.na")),
-                version=processing.get("workflow_template_version", "?"),
-            )
-        ),
-        html.P(
-            translate_ui(
-                loc,
-                "dash.analysis.processing_smoothing",
-                detail=signal_pipeline.get("smoothing", {}),
-            )
-        ),
+    rows = [
+        html.Div([html.Dt(_method_label(step, loc)), html.Dd(_step_summary(step, config, loc))])
+        for section in ("signal_pipeline", "analysis_steps")
+        for step, config in (processing.get(section) or {}).items()
+        if isinstance(config, dict) and config
     ]
-
-    if extra_lines:
-        lines.extend(extra_lines)
-
-    return html.Div(lines)
+    return html.Div([
+        html.Div([
+            html.H5(translate_ui(loc, "dash.analysis.processing_title")),
+            method_download(recipe, loc) if recipe else None,
+        ], className="method-heading"),
+        html.P(translate_ui(
+            loc, "dash.analysis.processing_workflow",
+            label=processing.get("workflow_template_label") or translate_ui(loc, "dash.analysis.na"),
+            version=processing.get("workflow_template_version", "?"),
+        )),
+        html.Dl(rows) if rows else None,
+        *(extra_lines or []),
+        recorded_library(processing, recipe, loc),
+        recipe_check(result_id, processing, loc) if recipe and result_id else None,
+        html.Details([
+            html.Summary(translate_ui(loc, "dash.method.recorded")),
+            html.Pre(json.dumps(processing, indent=2, ensure_ascii=False), className="ta-code-block p-2 rounded"),
+        ]),
+    ], className="method-record")
 
 
 # ---------------------------------------------------------------------------
@@ -624,9 +676,10 @@ def resolve_sample_name(
       4. Translated ``dash.analysis.na`` -- last resort
     """
     loc = _loc(locale_data)
-    name = summary.get("sample_name")
-    if name and str(name).strip():
-        return str(name).strip()
+    name = str(summary.get("sample_name") or "").strip()
+    # Older imports stored the wizard's placeholder as if it were a sample name.
+    if name and name != "Unknown":
+        return name
 
     if fallback_display_name and str(fallback_display_name).strip():
         return str(fallback_display_name).strip()
@@ -640,4 +693,4 @@ def resolve_sample_name(
         if dataset_key.strip():
             return dataset_key.strip()
 
-    return translate_ui(loc, "dash.analysis.na")
+    return name or translate_ui(loc, "dash.analysis.na")

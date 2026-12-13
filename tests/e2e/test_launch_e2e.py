@@ -1,10 +1,4 @@
-"""PR-29 launch-foundation browser E2E (real Chromium + real server).
-
-Covers: root redirect, auth guard, mock login, deep-link return-to, settings
-persistence, a full import → analysis → export workflow, and cross-user
-workspace isolation. No Google network access — the mock provider exercises
-the entire real OAuth flow.
-"""
+"""Local dashboard startup, report time zone and import through export in Chromium."""
 
 from __future__ import annotations
 

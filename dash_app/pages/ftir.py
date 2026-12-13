@@ -45,11 +45,8 @@ from dash_app.components.analysis_boilerplate import (
 )
 from dash_app.components.analysis_page import (
     analysis_page_stores,
-    capture_result_figure_from_layout,
     register_result_figure_from_layout_children,
     dataset_selection_card,
-    dataset_selector_block,
-    eligible_datasets,
     empty_result_msg,
     execute_card,
     interpret_run_result,
@@ -62,7 +59,8 @@ from dash_app.components.analysis_page import (
     result_placeholder_card,
     workflow_template_card,
 )
-from dash_app.components.chrome import page_header
+from dash_app.components.analysis_selection import analysis_result_column, register_analysis_selection
+from dash_app.components.chrome import PageLabels, page_header
 from dash_app.components.page_guidance import page_intro
 from dash_app.components.match_reference_details import reference_details_row
 from dash_app.components.data_preview import dataset_table
@@ -121,6 +119,7 @@ from core.plotting import apply_materialscope_plot_theme, primary_y_range, spars
 from utils.i18n import normalize_ui_locale, translate_ui
 
 dash.register_page(__name__, path="/ftir", title="FTIR Analysis - AxisBench")
+_labels = PageLabels()
 
 _FTIR_TEMPLATE_IDS = ["ftir.general", "ftir.functional_groups"]
 _FTIR_ELIGIBLE_TYPES = {"FTIR", "UNKNOWN"}
@@ -1010,7 +1009,7 @@ def _ftir_left_column_tabs() -> dbc.Tabs:
 # ---------------------------------------------------------------------------
 
 layout = html.Div(
-    analysis_page_stores("ftir-refresh", "ftir-latest-result-id")
+    analysis_page_stores("ftir")
     + [
         dcc.Store(id="ftir-figure-captured", data={}),
         dcc.Store(id="ftir-figure-artifact-refresh", data=0),
@@ -1031,21 +1030,20 @@ layout = html.Div(
                     [_ftir_left_column_tabs()],
                     md=4,
                 ),
-                dbc.Col(
+                analysis_result_column(
+                    "ftir",
                     [
                         _ftir_result_section(result_placeholder_card("ftir-result-analysis-summary"), role="context"),
                         _ftir_result_section(html.Div(id="ftir-result-metrics", className="mb-2"), role="context"),
-                        _ftir_result_section(html.Div(id="ftir-result-quality", className="mb-2"), role="support"),
+                        _ftir_result_section(html.Div(id="ftir-result-quality", tabIndex=-1, className="mb-2"), role="support"),
                         _ftir_result_section(build_figure_artifact_surface("ftir"), role="hero"),
                         _ftir_result_section(html.Div(id="ftir-result-top-match", className="mb-2"), role="support"),
                         _ftir_result_section(html.Div(id="ftir-result-peak-cards", className="mb-2"), role="support"),
-                        _ftir_result_section(html.Div(id="ftir-result-match-table", className="mb-2"), role="support"),
-                        _ftir_result_section(html.Div(id="ftir-result-processing", className="mb-2"), role="support"),
+                        _ftir_result_section(html.Div(id="ftir-result-match-table", tabIndex=-1, className="mb-2"), role="support"),
+                        _ftir_result_section(html.Div(id="ftir-result-processing", tabIndex=-1, className="mb-2"), role="support"),
                         _ftir_result_section(html.Div(id="ftir-result-raw-metadata", className="mb-2"), role="support"),
                         _ftir_result_section(build_literature_compare_card(id_prefix="ftir"), role="secondary"),
                     ],
-                    md=8,
-                    className="ms-results-surface",
                 ),
             ]
         ),
@@ -1100,11 +1098,10 @@ def render_ftir_locale_chrome(locale_data, template_id):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-tab-setup-shell", "label"),
     Output("ftir-tab-processing-shell", "label"),
     Output("ftir-tab-run-shell", "label"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_tab_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1115,10 +1112,9 @@ def render_ftir_tab_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-workflow-guide-title", "children"),
     Output("ftir-workflow-guide-body", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_workflow_guide_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1140,10 +1136,9 @@ def render_ftir_workflow_guide_chrome(locale_data):
     return translate_ui(loc, f"{pfx}.title"), body
 
 
-@callback(
+@_labels.section(
     Output("ftir-raw-quality-card-title", "children"),
     Output("ftir-raw-quality-card-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_raw_quality_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1185,7 +1180,7 @@ def render_ftir_raw_quality_panel(project_id, dataset_key, _refresh, locale_data
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-plot-card-title", "children"),
     Output("ftir-plot-card-hint", "children"),
     Output("ftir-plot-legend-mode-label", "children"),
@@ -1208,7 +1203,6 @@ def render_ftir_raw_quality_panel(project_id, dataset_key, _refresh, locale_data
     Output("ftir-plot-y-range-enabled", "label"),
     Output("ftir-plot-y-min", "placeholder"),
     Output("ftir-plot-y-max", "placeholder"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_plot_settings_chrome(locale_data):
     chrome = spectral_plot_settings_chrome(_loc(locale_data))
@@ -1309,35 +1303,7 @@ def update_ftir_plot_settings(
 # ---------------------------------------------------------------------------
 
 
-@callback(
-    Output("ftir-dataset-selector-area", "children"),
-    Output("ftir-run-btn", "disabled"),
-    Input("project-id", "data"),
-    Input("ftir-refresh", "data"),
-    Input("ui-locale", "data"),
-)
-def load_eligible_datasets(project_id, _refresh, locale_data):
-    loc = _loc(locale_data)
-    if not project_id:
-        return html.P(translate_ui(loc, "dash.analysis.workspace_inactive"), className="text-muted"), True
-
-    from dash_app.api_client import workspace_datasets
-
-    try:
-        payload = workspace_datasets(project_id)
-    except Exception as exc:
-        return dbc.Alert(translate_ui(loc, "dash.analysis.error_loading_datasets", error=str(exc)), color="danger"), True
-
-    all_datasets = payload.get("datasets", [])
-    return dataset_selector_block(
-        selector_id="ftir-dataset-select",
-        empty_msg=translate_ui(loc, "dash.analysis.ftir.empty_import"),
-        eligible=eligible_datasets(all_datasets, _FTIR_ELIGIBLE_TYPES),
-        all_datasets=all_datasets,
-        eligible_types=_FTIR_ELIGIBLE_TYPES,
-        active_dataset=payload.get("active_dataset"),
-        locale_data=locale_data,
-    )
+register_analysis_selection("FTIR", _FTIR_ELIGIBLE_TYPES)
 
 
 # ---------------------------------------------------------------------------
@@ -1345,7 +1311,7 @@ def load_eligible_datasets(project_id, _refresh, locale_data):
 # ---------------------------------------------------------------------------
 
 
-@callback(
+@_labels.section(
     Output("ftir-preset-card-title", "children"),
     Output("ftir-preset-help", "children"),
     Output("ftir-preset-select-label", "children"),
@@ -1356,7 +1322,6 @@ def load_eligible_datasets(project_id, _refresh, locale_data):
     Output("ftir-preset-save-btn", "children"),
     Output("ftir-preset-saveas-btn", "children"),
     Output("ftir-preset-save-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_preset_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1677,13 +1642,12 @@ def render_ftir_preset_dirty_flag(
 # ---------------------------------------------------------------------------
 
 
-@callback(
+@_labels.section(
     Output("ftir-processing-history-title", "children"),
     Output("ftir-processing-history-hint", "children"),
     Output("ftir-processing-undo-btn", "children"),
     Output("ftir-processing-redo-btn", "children"),
     Output("ftir-processing-reset-btn", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_processing_history_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1696,7 +1660,7 @@ def render_ftir_processing_history_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-smoothing-card-title", "children"),
     Output("ftir-smoothing-card-hint", "children"),
     Output("ftir-smooth-method-label", "children"),
@@ -1704,7 +1668,6 @@ def render_ftir_processing_history_chrome(locale_data):
     Output("ftir-smooth-polyorder-label", "children"),
     Output("ftir-smooth-sigma-label", "children"),
     Output("ftir-smooth-method", "options"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_smoothing_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1724,7 +1687,7 @@ def render_ftir_smoothing_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-baseline-card-title", "children"),
     Output("ftir-baseline-card-hint", "children"),
     Output("ftir-baseline-method-label", "children"),
@@ -1734,7 +1697,6 @@ def render_ftir_smoothing_chrome(locale_data):
     Output("ftir-baseline-region-enable-hint", "children"),
     Output("ftir-baseline-region-min-label", "children"),
     Output("ftir-baseline-region-max-label", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_baseline_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1751,12 +1713,11 @@ def render_ftir_baseline_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-normalization-card-title", "children"),
     Output("ftir-normalization-card-hint", "children"),
     Output("ftir-norm-method-label", "children"),
     Output("ftir-norm-method", "options"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_normalization_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1773,13 +1734,12 @@ def render_ftir_normalization_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-peak-card-title", "children"),
     Output("ftir-peak-card-hint", "children"),
     Output("ftir-peak-prominence-label", "children"),
     Output("ftir-peak-distance-label", "children"),
     Output("ftir-peak-max-peaks-label", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_peak_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1792,14 +1752,13 @@ def render_ftir_peak_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-similarity-card-title", "children"),
     Output("ftir-similarity-card-hint", "children"),
     Output("ftir-sim-metric-label", "children"),
     Output("ftir-sim-metric", "options"),
     Output("ftir-sim-top-n-label", "children"),
     Output("ftir-sim-minimum-score-label", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_similarity_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1817,7 +1776,7 @@ def render_ftir_similarity_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("ftir-depth-card-title", "children"),
     Output("ftir-depth-card-hint", "children"),
     Output("ftir-axis-target-label", "children"),
@@ -1827,7 +1786,6 @@ def render_ftir_similarity_chrome(locale_data):
     Output("ftir-absorbance-enabled", "options"),
     Output("ftir-regions-label", "children"),
     Output("ftir-regions-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_depth_chrome(locale_data):
     loc = _loc(locale_data)
@@ -2128,7 +2086,7 @@ def toggle_ftir_processing_history_buttons(undo_stack, redo_stack):
 @callback(
     Output("ftir-run-status", "children"),
     Output("ftir-refresh", "data", allow_duplicate=True),
-    Output("ftir-latest-result-id", "data", allow_duplicate=True),
+    Output("ftir-new-result-id", "data"),
     Output("workspace-refresh", "data", allow_duplicate=True),
     Input("ftir-run-btn", "n_clicks"),
     State("project-id", "data"),
@@ -2292,26 +2250,7 @@ def display_result(result_id, _refresh, ui_theme, locale_data, plot_settings, pr
     table_area = _build_match_table(rows, loc, summary=summary)
 
     proc_view = processing_details_section(
-        processing,
-        extra_lines=[
-            html.P(translate_ui(loc, "dash.analysis.ftir.baseline", detail=processing.get("signal_pipeline", {}).get("baseline", {}))),
-            html.P(translate_ui(loc, "dash.analysis.ftir.normalization", detail=processing.get("signal_pipeline", {}).get("normalization", {}))),
-            html.P(translate_ui(loc, "dash.analysis.ftir.axis_conversion", detail=processing.get("signal_pipeline", {}).get("axis_conversion", {}))),
-            html.P(translate_ui(loc, "dash.analysis.ftir.signal_conversion", detail=processing.get("signal_pipeline", {}).get("signal_conversion", {}))),
-            html.P(translate_ui(loc, "dash.analysis.ftir.region_integration", detail=processing.get("analysis_steps", {}).get("region_integration", {}))),
-            html.P(translate_ui(loc, "dash.analysis.ftir.peak_detection", detail=processing.get("analysis_steps", {}).get("peak_detection", {}))),
-            html.P(translate_ui(loc, "dash.analysis.ftir.similarity_matching", detail=processing.get("analysis_steps", {}).get("similarity_matching", {}))),
-            html.P(
-                translate_ui(
-                    loc,
-                    "dash.analysis.ftir.library",
-                    mode=processing.get("method_context", {}).get("library_access_mode", na),
-                    source=processing.get("method_context", {}).get("library_result_source", na),
-                ),
-                className="mb-0",
-            ),
-        ],
-        locale_data=locale_data,
+        processing, recipe=detail.get("recipe"), result_id=result_id, locale_data=locale_data,
     )
 
     return (
@@ -2452,14 +2391,16 @@ def _ftir_fetch_figure_preview_data_urls(project_id: str, result_id: str, figure
     return out
 
 
-@callback(
+@_labels.section(
     Output("ftir-figure-save-snapshot-btn", "children"),
     Output("ftir-figure-use-report-btn", "children"),
     Output("ftir-figure-artifacts-summary", "children"),
-    Input("ui-locale", "data"),
 )
 def render_ftir_figure_artifact_button_labels(locale_data):
     return figure_artifact_button_labels(_loc(locale_data))
+
+
+_labels.register()
 
 
 @callback(
@@ -2569,24 +2510,6 @@ def ftir_figure_snapshot_or_report_figure(_snap_clicks, _report_clicks, latest_r
 # ---------------------------------------------------------------------------
 # Figure capture
 # ---------------------------------------------------------------------------
-
-
-@callback(
-    Output("ftir-figure-captured", "data"),
-    Input("ftir-latest-result-id", "data"),
-    Input("project-id", "data"),
-    Input("ftir-result-figure", "children"),
-    State("ftir-figure-captured", "data"),
-    prevent_initial_call=True,
-)
-def capture_ftir_figure(result_id, project_id, figure_children, captured):
-    return capture_result_figure_from_layout(
-        result_id=result_id,
-        project_id=project_id,
-        figure_children=figure_children,
-        captured=captured,
-        analysis_type="FTIR",
-    )
 
 
 # ---------------------------------------------------------------------------

@@ -884,11 +884,10 @@ def detect_file_format(
     # text sources that arrived pre-decoded report the utf-8 assumption.
     encoding = detected_encoding or "utf-8"
 
-    # Decimal separator
-    decimal_sep = _detect_decimal_sep(sample_text)
-
-    # Delimiter via csv.Sniffer
+    # A comma between adjacent numeric CSV fields is not a decimal mark.
+    # Otherwise an ordinary three-place decimal can be stripped as thousands.
     delimiter = _sniff_delimiter(sample_text)
+    decimal_sep = "." if delimiter == "," else _detect_decimal_sep(sample_text)
 
     # Thousands separator — only enabled when the complementary pattern
     # actually appears in the sample, so plain files are never altered.
@@ -1063,7 +1062,12 @@ def guess_columns(df: pd.DataFrame, source_name: str | None = None, modality: st
             header_lower = str(col).lower()
             if pattern_key == "temperature" and any(token in header_lower for token in ("°c", "degc", "celsius", "kelvin", "°k")):
                 score += 8
-            if pattern_key == "time" and any(token in header_lower for token in ("time", "min", "sec", "hour", "hours")):
+            # "Second (%)" is another channel, not seconds. Never reserve a
+            # measurement as time because it contains e.g. "sec" or "min".
+            if pattern_key == "time" and (
+                re.search(r"\b(?:time|min(?:utes?)?|secs?|hours?)\b", header_lower)
+                or re.fullmatch(r"seconds?", header_lower)
+            ):
                 score += 8
             if col in numeric_cols:
                 score += 2
@@ -1361,7 +1365,7 @@ _TEMP_UNIT_MAP = {
 
 _SIGNAL_UNIT_KEYWORDS = {
     "mw/mg": "mW/mg", "mw": "mW",
-    "µv": "µV", "uv": "µV",
+    "µv": "µV", "uv": "µV", "mv": "mV",
     "%": "%", "mg": "mg",
     "w/g": "W/g",
     "absorbance": "absorbance",
@@ -1472,6 +1476,8 @@ def _extract_unit(col_name: str, role: str) -> str:
     if role == "temperature":
         return _TEMP_UNIT_MAP.get(unit_lower, "°C")
     if role == "signal":
+        if re.fullmatch(r"Column \d+", col_name):
+            return "a.u."
         # Longest-token-first: specific multi-char units (e.g. "%t", "mw/mg")
         # must win over their generic prefixes ("%", "mw") that also substring-
         # match the header token.
@@ -1525,13 +1531,18 @@ def _extract_temperature_unit(col_name: str) -> tuple[str, bool]:
     return _TEMP_UNIT_MAP.get(unit_lower, "°C"), False
 
 
-def _hash_dataframe(df: pd.DataFrame) -> str:
+def canonical_frame_csv(df: pd.DataFrame) -> str:
+    """Use the same row separators for stored data and recipe hashes on every OS."""
+    return df.to_csv(index=False, lineterminator="\n")
+
+
+def _hash_dataframe(df: pd.DataFrame, *, legacy_crlf: bool = False) -> str:
     """Return a stable content hash for a standardized dataset DataFrame."""
-    csv_bytes = df.to_csv(index=False).encode("utf-8")
-    return hashlib.sha256(csv_bytes).hexdigest()
+    text = df.to_csv(index=False, lineterminator="\r\n") if legacy_crlf else canonical_frame_csv(df)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def dataset_content_hash(dataset: Any) -> str | None:
+def dataset_content_hash(dataset: Any, *, legacy_crlf: bool = False) -> str | None:
     """Return the content identity of an imported dataset, or None.
 
     The identity is the ``_hash_dataframe`` SHA-256 over the standardized
@@ -1542,7 +1553,7 @@ def dataset_content_hash(dataset: Any) -> str | None:
     if frame is None or not hasattr(frame, "to_csv"):
         return None
     try:
-        return _hash_dataframe(frame)
+        return _hash_dataframe(frame, legacy_crlf=legacy_crlf)
     except Exception:
         return None
 
@@ -1665,22 +1676,7 @@ def read_thermal_data(
     # ------------------------------------------------------------------
     # Load into a raw DataFrame
     # ------------------------------------------------------------------
-    if fmt["is_xlsx"]:
-        raw_df, source_name, load_stats = _load_xlsx(source, sheet_name=sheet_name)
-        load_stats.setdefault("bad_lines", 0)
-        load_stats.setdefault("encoding", None)
-        load_stats.setdefault("mojibake_chars", 0)
-        load_stats.setdefault("thousands_sep", None)
-    else:
-        raw_df, source_name, load_stats = _load_text(source, fmt)
-        load_stats.setdefault("sheet_name", None)
-        load_stats.setdefault("sheet_names", [])
-
-    if raw_df.empty:
-        raise ValueError("No data could be read from the source.")
-
-    # Strip whitespace from column names
-    raw_df.columns = [str(c).strip() for c in raw_df.columns]
+    raw_df, source_name, load_stats = load_tabular_frame(source, fmt, sheet_name=sheet_name)
 
     # Drop completely empty rows — counted, not silent.
     rows_before_empty_drop = len(raw_df)
@@ -1772,6 +1768,9 @@ def read_thermal_data(
     if "time" in col_map:
         keep_cols["time"] = col_map["time"]
 
+    if len(set(keep_cols.values())) != len(keep_cols):
+        raise ValueError("Choose different source columns for the axis, signal and optional time.")
+
     # Validate that mapped columns actually exist in the DataFrame
     actual_columns = set(raw_df.columns)
     missing = [v for v in keep_cols.values() if v not in actual_columns]
@@ -1836,6 +1835,7 @@ def read_thermal_data(
     # Units
     # ------------------------------------------------------------------
     temperature_unit, temperature_unit_declared = _extract_temperature_unit(col_map["temperature"])
+    axis_unit_source = "header" if temperature_unit_declared else "defaulted_celsius"
     units: Dict[str, str] = {
         "temperature": temperature_unit,
         "signal": _extract_unit(col_map["signal"], "signal"),
@@ -1895,7 +1895,11 @@ def read_thermal_data(
         # unrecognized header still defaults to cm^-1 (the spectral convention
         # for this importer), but an explicit nm/µm header is honoured instead
         # of being silently rewritten to a wavenumber.
-        axis_unit_token = normalize_spectral_axis_unit(_raw_unit_token(axis_column))
+        token = _raw_unit_token(axis_column.replace("⁻¹", "-1").replace("−", "-"))
+        axis_unit_token = normalize_spectral_axis_unit(token)
+        axis_unit_source = "defaulted_wavenumber"
+        if axis_unit_token in {WAVELENGTH_NM, WAVELENGTH_UM} or token.lower() in {"cm-1", "cm^-1", "1/cm"}:
+            axis_unit_source = "header"
         if axis_unit_token == WAVELENGTH_NM:
             units["temperature"] = "nm"
         elif axis_unit_token == WAVELENGTH_UM:
@@ -1934,6 +1938,10 @@ def read_thermal_data(
 
     if resolved_type == "XRD":
         axis_column = str(col_map.get("temperature") or "")
+        axis_unit_source = (
+            "header" if _raw_unit_token(axis_column).lower() in {"deg", "degree", "degrees", "°"}
+            else "defaulted_degree_2theta"
+        )
         xrd_axis_mapping_confirmed = bool(metadata.get("xrd_axis_mapping_confirmed"))
         xrd_axis_mapping_review_required = (not xrd_axis_mapping_confirmed) and (not _is_xrd_axis_hint(axis_column))
         if xrd_axis_mapping_review_required:
@@ -2082,9 +2090,7 @@ def read_thermal_data(
         "import_sheet_names": sheet_names,
         "import_header_row": fmt.get("header_row", 0),
         "import_data_start_row": fmt.get("data_start_row", 1),
-        "temperature_unit_source": (
-            "header" if temperature_unit_declared else "defaulted_celsius"
-        ),
+        "temperature_unit_source": axis_unit_source,
         "temperature_scale_plausibility": temperature_scale_plausibility,
         "temperature_scale_review_required": temperature_scale_review_required,
         "temperature_scale_confirmed": temperature_scale_confirmed,
@@ -2151,6 +2157,25 @@ def read_thermal_data(
 # ------------------------------------------------------------------
 
 
+def load_tabular_frame(
+    source: Union[str, Path, IO, object],
+    fmt: dict,
+    *,
+    sheet_name: str | int | None = None,
+) -> tuple[pd.DataFrame, str, dict]:
+    """Read the same unmapped cells for interactive preview and final import."""
+    if fmt["is_xlsx"]:
+        frame, name, stats = _load_xlsx(source, sheet_name=sheet_name)
+    else:
+        frame, name, stats = _load_text(source, fmt)
+    if frame.empty:
+        raise ValueError("No data could be read from the source.")
+    frame.columns = [str(column).strip() for column in frame.columns]
+    if not frame.columns.is_unique:
+        raise ValueError("Column names must be unique after removing surrounding spaces.")
+    return frame, name, stats
+
+
 def _load_text(
     source: Union[str, Path, IO, object],
     fmt: dict,
@@ -2202,7 +2227,7 @@ def _load_text(
     try:
         # When header_row is None the file has no header row
         pd_header = header_row if header_row is not None else None
-        df, stats["bad_lines"] = _parse(delimiter)
+        df, stats["bad_lines"] = _parse(r"\s+" if delimiter == " " else delimiter)
 
         # If we get a single column the delimiter may be wrong; retry
         if len(df.columns) == 1 and delimiter != "\t":
@@ -2644,19 +2669,36 @@ def _looks_like_xrd_cif(source_name: str, text: str, *, data_type: str | None = 
 def _looks_like_xrd_measured_pattern(source_name: str, text: str, *, data_type: str | None = None) -> bool:
     suffix = str(Path(str(source_name or "")).suffix).lower()
     sample = str(text or "")[:5000].lower()
+    if suffix in {".xlsx", ".xls"} or sample.startswith("pk\x03\x04"):
+        return False
+
+    # Counts/intensity and numeric pairs are common to Raman and XRD. Do not
+    # replace a spectral axis with 2theta in either the preview or the reader.
+    declared = str(data_type or "").upper().strip()
+    if declared != "XRD" and not _is_xrd_axis_hint(sample) and (
+        declared in _SPECTRAL_ANALYSIS_TYPES or "raman" in sample or "wavenumber" in sample
+    ):
+        return False
+
     has_hint = any(token in sample for token in ("2theta", "two theta", "xrd", "diffract", "intensity", "counts"))
-    declared_xrd = str(data_type or "").upper().strip() == "XRD"
+    declared_xrd = declared == "XRD"
     source_name_lower = str(source_name or "").lower()
     axis_values, signal_values = _parse_xrd_numeric_pairs(str(text or "").splitlines()[:200])
     has_numeric_pair_shape = len(axis_values) >= 10 and len(signal_values) == len(axis_values)
-
-    if suffix in {".xlsx", ".xls"} or sample.startswith("pk\x03\x04"):
-        return False
 
     if suffix == ".xy":
         return True
     if suffix == ".dat":
         return bool(has_hint or declared_xrd or has_numeric_pair_shape)
+    if suffix in {".csv", ".tsv", ".txt"} and (declared_xrd or has_hint):
+        # An instrument table may have decimal commas, a time/index column
+        # or more than one intensity channel. The pattern reader consumes only
+        # the first two numeric tokens. Keep these tables on the mapped path.
+        first = next((line for line in sample.splitlines() if line.strip()), "")
+        if not first.lstrip().startswith(("#", ";", "!", "//")):
+            delimiter = next((sep for sep in ("\t", ";", ",") if sep in first), None)
+            if delimiter and (first.count(delimiter) > 1 or (delimiter != "," and "," in sample)):
+                return False
     if suffix in {".txt", ".csv", ".tsv"} and has_numeric_pair_shape:
         if declared_xrd:
             return True
@@ -2872,7 +2914,3 @@ def _parse_xrd_cif_dataset(
         wavelength_angstrom=wavelength,
         data_type=data_type,
     )
-
-
-
-

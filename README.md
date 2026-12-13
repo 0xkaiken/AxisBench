@@ -6,12 +6,15 @@
 
 AxisBench is an MIT-licensed Python workbench for materials characterization. It brings DSC, TGA, DTA, FTIR, Raman, and XRD measurements into one workspace for import, processing, library matching, comparison, and report export.
 
+[Run the local dashboard](#run-locally) and [try a comparison](#try-it-without-an-instrument-file) with the built-in synthetic data. No account, API key or instrument file is needed.
+
 ## What it does
 
 - **Thermal analysis (DSC, TGA, DTA):** glass transition (`Tg`) construction, melting and crystallization peaks, enthalpy and `dCp` when signal units and heating rate are traceable, ISO 11358 mass-loss steps, DTG derivatives, residual mass at target temperatures, peak deconvolution, and multi-rate kinetics (Kissinger, Ozawa-Flynn-Wall, Kissinger-Akahira-Sunose, Friedman, Vyazovkin).
 - **Spectroscopy (FTIR, Raman):** wavenumber/wavelength and transmittance/absorbance conversion, smoothing, baseline removal (AsLS, linear, rubberband, and more), normalization, band detection, region integration, and open spectral library matching (Open Specy, RRUFF, ROD).
 - **Powder diffraction (XRD):** 2theta/d-spacing handling, smoothing and background removal, peak finding, qualitative phase screening against open reference patterns (COD, Materials Project, JARVIS-DFT, RRUFF), and optional Scherrer crystallite-size estimates.
-- **Literature and exports:** live scholarly reference lookup through OpenAlex, multi-run comparison and batch templates, CSV/XLSX tables, PNG figures, DOCX/PDF reports, and `.axisbench` project archives (older `.scopezip` and `.thermozip` archives also open).
+- **Comparison and verification:** overlay runs, subtract a reference on a shared interval, inspect the mean and sample SD, or download aligned data. Verify a saved analysis against its input and recipe without changing the project. Method, measurement and library differences are reported separately.
+- **Literature and exports:** live scholarly reference lookup through OpenAlex, batch templates, CSV/XLSX tables, editable plots with PNG/SVG/JPEG downloads, DOCX/PDF reports, and `.axisbench` project archives (older `.scopezip` and `.thermozip` archives also open).
 - **Supported input formats:** CSV, TXT, TSV, XLSX, XLS, single-spectrum JCAMP-DX (`.jdx`, `.dx`, `.jcamp`), XY/DAT, and measured powder CIF files, with column mapping and import quality checks before analysis.
 
 ## Run locally
@@ -97,6 +100,19 @@ ANTHROPIC_API_KEY=
 
 **5. Restart and check.** Stop the server with `Ctrl+C` and run `python -m dash_app.server` again. Variables are read only at startup. The terminal prints `[library-env]` lines describing the library configuration.
 
+## Try it without an instrument file
+
+Open [Trace Explorer](http://127.0.0.1:8050/app/explore) to measure two positions on any of the six example curves. Use the arrow keys to move one sample at a time, or download the plotted CSV.
+
+Both synthetic TGA runs end near 31.8% mass. Can you see where they differ?
+
+1. Open the [read-only comparison](http://127.0.0.1:8050/app/compare?example=TGA). With A as **Reference run**, choose **Difference**. Set **From** to `320` and **To** to `360`, then press Tab.
+2. Choose **Download aligned CSV**. At 340 °C, B retains **15.3302 percentage points** more mass than A. Switch the reference to B to reverse the sign. Neither run has been added to your project.
+3. To analyze A, open the [TGA sample](http://127.0.0.1:8050/app/?example=TGA) and choose **Add to project**. Select **Go to TGA analysis**, **Open Run tab**, then **Run TGA Analysis**.
+4. Open **Method** and select **Verify recipe**. With the default settings, expect 1,551 positions and three mass-loss steps. Download the recipe and verification JSON together to keep the settings and the evidence.
+
+The [signal workflow guide](docs/signal-workflows.md) covers all six sample pairs, spreadsheet paste, comparing your own measurements, reading verification evidence and reopening projects.
+
 ## Development and tests
 
 Install the development dependencies:
@@ -109,15 +125,16 @@ Run the checks:
 
 ```bash
 # Linter
-ruff check .
+ruff check . --output-format concise
 
 # Unit and integration tests
 python -m pytest tests/ --ignore=tests/e2e -q
 
-# Browser E2E tests (Playwright)
-python -m playwright install chromium
+# Browser E2E tests (Playwright uses installed Chrome locally)
 python -m pytest tests/e2e -q
 ```
+
+The browser suite writes screenshots, downloads and JSON under `tests/e2e/artifacts/`. CI uses Playwright's bundled Chromium. For server-side Plotly image rendering, install Chrome or Chromium where Kaleido can find it.
 
 ## Data and optional services
 

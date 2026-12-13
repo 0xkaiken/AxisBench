@@ -34,11 +34,8 @@ from dash_app.components.analysis_boilerplate import (
 )
 from dash_app.components.analysis_page import (
     analysis_page_stores,
-    capture_result_figure_from_layout,
     register_result_figure_from_layout_children,
     dataset_selection_card,
-    dataset_selector_block,
-    eligible_datasets,
     empty_result_msg,
     execute_card,
     interpret_run_result,
@@ -47,9 +44,11 @@ from dash_app.components.analysis_page import (
     processing_details_section,
     resolve_sample_name,
     result_placeholder_card,
+    run_progress_running,
     workflow_template_card,
 )
-from dash_app.components.chrome import page_header
+from dash_app.components.analysis_selection import analysis_result_column, register_analysis_selection
+from dash_app.components.chrome import PageLabels, page_header
 from dash_app.components.page_guidance import page_intro
 from dash_app.components.data_preview import dataset_table
 from dash_app.components.figure_artifacts import (
@@ -92,6 +91,7 @@ from dash_app.theme import apply_figure_theme, normalize_ui_theme
 from utils.i18n import normalize_ui_locale, translate_ui
 
 dash.register_page(__name__, path="/dsc", title="DSC Analysis - AxisBench")
+_labels = PageLabels()
 
 _DSC_TEMPLATE_IDS = ["dsc.general", "dsc.polymer_tg", "dsc.polymer_melting_crystallization"]
 
@@ -1211,14 +1211,15 @@ def _peak_card(row: dict, idx: int, loc: str) -> dbc.Card:
 # ---------------------------------------------------------------------------
 
 layout = html.Div(
-    analysis_page_stores("dsc-refresh", "dsc-latest-result-id")
+    analysis_page_stores("dsc")
     + _processing_draft_stores()
     + [
         html.Div(id="dsc-hero-slot"),
         dbc.Row(
             [
                 dbc.Col([_dsc_left_column_tabs()], md=4),
-                dbc.Col(
+                analysis_result_column(
+                    "dsc",
                     [
                         _dsc_result_section(result_placeholder_card("dsc-result-dataset-summary"), role="context"),
                         _dsc_result_section(result_placeholder_card("dsc-result-metrics"), role="context"),
@@ -1231,8 +1232,6 @@ layout = html.Div(
                         _dsc_result_section(result_placeholder_card("dsc-result-raw-metadata"), role="support"),
                         _dsc_result_section(_literature_compare_card(), role="secondary"),
                     ],
-                    md=8,
-                    className="ms-results-surface",
                 ),
             ]
         ),
@@ -1282,11 +1281,11 @@ def render_dsc_locale_chrome(locale_data, template_id):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-tab-setup-shell", "label"),
     Output("dsc-tab-processing-shell", "label"),
     Output("dsc-tab-run-shell", "label"),
-    Input("ui-locale", "data"),
+    Output("dsc-run-status-running-label", "children"),
 )
 def render_dsc_tab_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1294,13 +1293,13 @@ def render_dsc_tab_chrome(locale_data):
         translate_ui(loc, "dash.analysis.dsc.tab.setup"),
         translate_ui(loc, "dash.analysis.dsc.tab.processing"),
         translate_ui(loc, "dash.analysis.dsc.tab.run"),
+        translate_ui(loc, "dash.analysis.thermal_progress"),
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-workflow-guide-title", "children"),
     Output("dsc-workflow-guide-body", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_workflow_guide_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1322,10 +1321,9 @@ def render_dsc_workflow_guide_chrome(locale_data):
     return translate_ui(loc, f"{pfx}.title"), body
 
 
-@callback(
+@_labels.section(
     Output("dsc-raw-quality-card-title", "children"),
     Output("dsc-raw-quality-card-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_raw_quality_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1370,7 +1368,7 @@ def render_dsc_raw_quality_panel(project_id, dataset_key, _refresh, locale_data)
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-preset-card-title", "children"),
     Output("dsc-preset-select-label", "children"),
     Output("dsc-preset-select", "placeholder"),
@@ -1380,7 +1378,6 @@ def render_dsc_raw_quality_panel(project_id, dataset_key, _refresh, locale_data)
     Output("dsc-preset-save-name", "placeholder"),
     Output("dsc-preset-save-btn", "children"),
     Output("dsc-preset-help", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_preset_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1397,7 +1394,7 @@ def render_dsc_preset_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-smoothing-card-title", "children"),
     Output("dsc-smooth-method-label", "children"),
     Output("dsc-smooth-window-label", "children"),
@@ -1408,7 +1405,6 @@ def render_dsc_preset_chrome(locale_data):
     Output("dsc-smooth-window-hint", "children"),
     Output("dsc-smooth-polyorder-hint", "children"),
     Output("dsc-smooth-sigma-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_smoothing_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1426,13 +1422,12 @@ def render_dsc_smoothing_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-processing-history-title", "children"),
     Output("dsc-processing-history-hint", "children"),
     Output("dsc-undo-btn", "children"),
     Output("dsc-redo-btn", "children"),
     Output("dsc-reset-btn", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_processing_history_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1445,12 +1440,11 @@ def render_dsc_processing_history_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-normalization-card-title", "children"),
     Output("dsc-normalization-card-hint", "children"),
     Output("dsc-normalization-enabled", "label"),
     Output("dsc-normalization-force", "label"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_normalization_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1462,7 +1456,7 @@ def render_dsc_normalization_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-baseline-card-title", "children"),
     Output("dsc-baseline-method-label", "children"),
     Output("dsc-baseline-lam-label", "children"),
@@ -1477,7 +1471,6 @@ def render_dsc_normalization_chrome(locale_data):
     Output("dsc-baseline-poly-order-hint", "children"),
     Output("dsc-baseline-max-half-window-hint", "children"),
     Output("dsc-baseline-n-anchors-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_baseline_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1499,7 +1492,7 @@ def render_dsc_baseline_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-peak-card-title", "children"),
     Output("dsc-peak-direction-label", "children"),
     Output("dsc-peak-prominence-label", "children"),
@@ -1508,7 +1501,6 @@ def render_dsc_baseline_chrome(locale_data):
     Output("dsc-peak-direction-hint", "children"),
     Output("dsc-peak-prominence-hint", "children"),
     Output("dsc-peak-distance-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_peak_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1524,7 +1516,7 @@ def render_dsc_peak_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-tg-card-title", "children"),
     Output("dsc-tg-method-label", "children"),
     Output("dsc-tg-method-hint", "children"),
@@ -1535,7 +1527,6 @@ def render_dsc_peak_chrome(locale_data):
     Output("dsc-tg-region-enable-hint", "children"),
     Output("dsc-tg-region-min-hint", "children"),
     Output("dsc-tg-region-max-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_tg_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1553,7 +1544,7 @@ def render_dsc_tg_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("dsc-integration-card-title", "children"),
     Output("dsc-integration-enabled", "label"),
     Output("dsc-integration-min-label", "children"),
@@ -1564,7 +1555,6 @@ def render_dsc_tg_chrome(locale_data):
     Output("dsc-integration-min-hint", "children"),
     Output("dsc-integration-max-hint", "children"),
     Output("dsc-integration-snap-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_integration_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1657,35 +1647,7 @@ def render_dsc_prerun_dataset_info(dataset_key, _refresh, locale_data, project_i
     )
 
 
-@callback(
-    Output("dsc-dataset-selector-area", "children"),
-    Output("dsc-run-btn", "disabled"),
-    Input("project-id", "data"),
-    Input("dsc-refresh", "data"),
-    Input("ui-locale", "data"),
-)
-def load_eligible_datasets(project_id, _refresh, locale_data):
-    loc = _loc(locale_data)
-    if not project_id:
-        return html.P(translate_ui(loc, "dash.analysis.workspace_inactive"), className="text-muted"), True
-
-    from dash_app.api_client import workspace_datasets
-
-    try:
-        payload = workspace_datasets(project_id)
-    except Exception as exc:
-        return dbc.Alert(translate_ui(loc, "dash.analysis.error_loading_datasets", error=str(exc)), color="danger"), True
-
-    all_datasets = payload.get("datasets", [])
-    return dataset_selector_block(
-        selector_id="dsc-dataset-select",
-        empty_msg=translate_ui(loc, "dash.analysis.dsc.empty_import"),
-        eligible=eligible_datasets(all_datasets, _DSC_ELIGIBLE_TYPES),
-        all_datasets=all_datasets,
-        eligible_types=_DSC_ELIGIBLE_TYPES,
-        active_dataset=payload.get("active_dataset"),
-        locale_data=locale_data,
-    )
+register_analysis_selection("DSC", _DSC_ELIGIBLE_TYPES)
 
 
 @callback(
@@ -2060,7 +2022,7 @@ def toggle_dsc_baseline_region_inputs(enabled):
     return (not bool(enabled), not bool(enabled))
 
 
-@callback(
+@_labels.section(
     Output("dsc-baseline-region-section-title", "children"),
     Output("dsc-baseline-region-enabled", "label"),
     Output("dsc-baseline-region-enable-hint", "children"),
@@ -2068,7 +2030,6 @@ def toggle_dsc_baseline_region_inputs(enabled):
     Output("dsc-baseline-region-max-label", "children"),
     Output("dsc-baseline-region-min-hint", "children"),
     Output("dsc-baseline-region-max-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_baseline_region_chrome(locale_data):
     loc = _loc(locale_data)
@@ -2496,7 +2457,7 @@ def sync_integration_controls(draft, locale_data):
 @callback(
     Output("dsc-run-status", "children"),
     Output("dsc-refresh", "data", allow_duplicate=True),
-    Output("dsc-latest-result-id", "data", allow_duplicate=True),
+    Output("dsc-new-result-id", "data"),
     Output("workspace-refresh", "data", allow_duplicate=True),
     Input("dsc-run-btn", "n_clicks"),
     State("project-id", "data"),
@@ -2507,6 +2468,7 @@ def sync_integration_controls(draft, locale_data):
     State("ui-locale", "data"),
     State("dsc-processing-draft", "data"),
     prevent_initial_call=True,
+    running=run_progress_running("dsc-run-status", "dsc-run-btn"),
 )
 def run_dsc_analysis(
     n_clicks,
@@ -2635,34 +2597,9 @@ def display_result(result_id, _refresh, ui_theme, locale_data, project_id):
 
     proc_view = processing_details_section(
         processing,
+        recipe=detail.get("recipe"),
+        result_id=result_id,
         extra_lines=[
-            html.P(
-                translate_ui(
-                    loc,
-                    "dash.analysis.dsc.normalization",
-                    detail=translate_ui(
-                        loc,
-                        "dash.analysis.dsc.normalization.enabled"
-                        if bool((processing.get("signal_pipeline", {}).get("normalization", {}) or {}).get("enabled", True))
-                        else "dash.analysis.dsc.normalization.disabled",
-                    ),
-                )
-            ),
-            html.P(translate_ui(loc, "dash.analysis.dsc.baseline", detail=processing.get("signal_pipeline", {}).get("baseline", {}))),
-            html.P(
-                translate_ui(
-                    loc,
-                    "dash.analysis.dsc.peak_detection",
-                    detail=processing.get("analysis_steps", {}).get("peak_detection", {}),
-                )
-            ),
-            html.P(
-                translate_ui(
-                    loc,
-                    "dash.analysis.dsc.tg_detection",
-                    detail=processing.get("analysis_steps", {}).get("glass_transition", {}),
-                )
-            ),
             html.P(
                 translate_ui(
                     loc,
@@ -2674,7 +2611,6 @@ def display_result(result_id, _refresh, ui_theme, locale_data, project_id):
         ],
         locale_data=locale_data,
     )
-    proc_view = _wrap_dsc_processing_details(proc_view, processing, loc)
 
     return (
         dataset_summary_panel,
@@ -2813,14 +2749,16 @@ def _dsc_fetch_figure_preview_data_urls(project_id: str, result_id: str, figure_
     return out
 
 
-@callback(
+@_labels.section(
     Output("dsc-figure-save-snapshot-btn", "children"),
     Output("dsc-figure-use-report-btn", "children"),
     Output("dsc-figure-artifacts-summary", "children"),
-    Input("ui-locale", "data"),
 )
 def render_dsc_figure_artifact_button_labels(locale_data):
     return figure_artifact_button_labels(_loc(locale_data))
+
+
+_labels.register()
 
 
 @callback(
@@ -2924,24 +2862,6 @@ def dsc_figure_snapshot_or_report_figure(_snap_clicks, _report_clicks, latest_re
     return (
         figure_action_status_alert(loc, action=action, status="skipped", reason=str(outcome.get("reason") or ""), class_prefix="dsc"),
         dash.no_update,
-    )
-
-
-@callback(
-    Output("dsc-figure-captured", "data"),
-    Input("dsc-latest-result-id", "data"),
-    Input("project-id", "data"),
-    Input("dsc-result-figure", "children"),
-    State("dsc-figure-captured", "data"),
-    prevent_initial_call=True,
-)
-def capture_dsc_figure(result_id, project_id, figure_children, captured):
-    return capture_result_figure_from_layout(
-        result_id=result_id,
-        project_id=project_id,
-        figure_children=figure_children,
-        captured=captured,
-        analysis_type="DSC",
     )
 
 
@@ -3313,49 +3233,6 @@ def _build_dsc_raw_metadata_panel(metadata: dict | None, loc: str) -> html.Detai
         user_facing_keys=_DSC_USER_FACING_METADATA_KEYS,
         value_formatter=_format_dataset_metadata_value,
         collapsible_builder=_dsc_collapsible_section,
-    )
-
-
-def _build_dsc_processing_expansion_blocks(processing: dict, loc: str) -> html.Div:
-    sp = processing.get("signal_pipeline") or {}
-    asteps = processing.get("analysis_steps") or {}
-    blocks: list[Any] = []
-    pairs = [
-        ("dash.analysis.dsc.processing.block_smoothing", sp.get("smoothing")),
-        ("dash.analysis.dsc.processing.block_normalization", sp.get("normalization")),
-        ("dash.analysis.dsc.processing.block_baseline", sp.get("baseline")),
-        ("dash.analysis.dsc.processing.block_peaks", asteps.get("peak_detection")),
-        ("dash.analysis.dsc.processing.block_tg", asteps.get("glass_transition")),
-    ]
-    for title_key, data in pairs:
-        if not isinstance(data, dict) or not data:
-            continue
-        blocks.append(html.H6(translate_ui(loc, title_key), className="mt-2 small text-muted mb-1"))
-        blocks.append(html.Pre(json.dumps(data, indent=2, ensure_ascii=False), className="small ta-code-block p-2 rounded mb-0"))
-    if not blocks:
-        return html.Div()
-    return html.Div(blocks, className="mt-3 pt-2 border-top")
-
-
-def _wrap_dsc_processing_details(inner: html.Div, processing: dict, loc: str) -> html.Div:
-    expansion = _build_dsc_processing_expansion_blocks(processing, loc)
-    return html.Div(
-        [
-            html.Details(
-                [
-                    html.Summary(
-                        [
-                            html.Span(className="ta-details-chevron"),
-                            html.Span(translate_ui(loc, "dash.analysis.dsc.processing.expand_summary"), className="ms-1"),
-                        ],
-                        className="ta-details-summary",
-                    ),
-                    html.Div([inner, expansion], className="ta-details-body mt-2"),
-                ],
-                className="ta-ms-details mb-0",
-                open=False,
-            )
-        ]
     )
 
 

@@ -36,7 +36,7 @@ from backend.exports import (
     generate_results_xlsx_artifact,
     generate_report_pdf_artifact,
 )
-from backend.analysis_state import resolve_analysis_state
+from backend.analysis_state import comparison_curve, resolve_analysis_state
 from backend.library_cloud_service import ManagedLibraryCloudService
 from backend.models import (
     ActiveDatasetResponse,
@@ -46,6 +46,7 @@ from backend.models import (
     AnalysisStateCurvesResponse,
     BatchRunRequest,
     BatchRunResponse,
+    CompareCurvesRequest,
     CompareSelectionResponse,
     CompareSelectionUpdateRequest,
     CompareWorkspaceResponse,
@@ -91,6 +92,7 @@ from backend.models import (
     ProjectSaveRequest,
     ProjectSaveResponse,
     ProjectSummary,
+    RecipeCheckResponse,
     RecipeDiffRequest,
     RecipeDiffResponse,
     ResultDetailResponse,
@@ -112,6 +114,7 @@ from backend.models import (
     WorkspaceSummaryResponse,
     XRDLibrarySearchRequest,
 )
+from backend.recipe_check import check_recipe
 from backend.store import ProjectStore
 from backend.workspace import (
     add_history_event,
@@ -129,6 +132,7 @@ from core.execution_engine import run_batch_analysis, run_single_analysis
 from core.modalities import analysis_state_key, stable_analysis_types
 from core.literature_compare import attach_literature_package, compare_result_to_literature
 from core.processing_schema import update_method_context, update_processing_step
+from core.signal_comparison import Curve
 from core.figure_render import FIGURE_THEMES, is_theme_variant_key, render_plotly_figure_png, theme_variant_key
 from core.literature_provider import (
     LiteratureProvider,
@@ -509,6 +513,25 @@ def _merge_result_artifacts(
     return patched
 
 
+def _report_figure_label(record: dict[str, Any], figures: dict[str, bytes], requested: str | None = None) -> str:
+    """Route the standard Plot Studio label to the same slot as automatic capture."""
+    kind = str(record.get("analysis_type") or "").upper()
+    dataset_key = str(record.get("dataset_key") or "").strip()
+    standard = f"{kind} Analysis - {dataset_key}"
+    if requested and requested != standard:
+        return requested
+    if not (record.get("provenance") or {}).get("replay"):
+        return standard
+
+    # Figures (and their theme variants) are keyed project-wide, not by
+    # result. A replay must never write through to the source run's PNG.
+    stem = f"{kind} Replay - {dataset_key}"
+    current = (record.get("artifacts") or {}).get("report_figure_key")
+    if current == stem or (isinstance(current, str) and current.startswith(stem + "_")):
+        return current
+    return unique_dataset_key(figures, stem)
+
+
 def _auto_register_result_snapshot(
     state: dict[str, Any],
     *,
@@ -562,7 +585,7 @@ def _auto_register_result_snapshot(
             _merge_result_artifacts(state, result_id, record, artifacts_update=artifacts)
             return {"figure_key": key, "reused": True, "status": "captured"}
 
-    label = f"{str(analysis_type or '').upper()} Analysis - {dataset_key}"
+    label = _report_figure_label(record, figures)
     figure = _build_result_snapshot_figure(
         analysis_type=analysis_type,
         dataset_key=dataset_key,
@@ -1312,6 +1335,25 @@ def create_app(
             )
         return ResultRecipeResponse(project_id=project_id, result_id=result_id, recipe=recipe)
 
+    @app.post("/workspace/{project_id}/results/{result_id}/verify", response_model=RecipeCheckResponse)
+    def result_verify(
+        project_id: str,
+        result_id: str,
+        x_ta_token: str | None = Header(default=None, alias="X-TA-Token"),
+    ) -> RecipeCheckResponse:
+        """Recompute locally on the store's isolated copy. No result, figure or history writes."""
+        _require_token(api_token, x_ta_token)
+        state = _require_project_state(project_store, project_id)
+        record = _resolve_result_record(state, result_id)
+        try:
+            return check_recipe(state, record)
+        except RecipeDatasetMismatchError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RecipeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except (TypeError, ValueError, KeyError, OverflowError) as exc:
+            raise HTTPException(status_code=400, detail="The saved analysis could not be verified.") from exc
+
     @app.post("/workspace/{project_id}/results/{result_id}/replay", response_model=ResultReplayResponse)
     @_atomic
     def result_replay(
@@ -1637,6 +1679,8 @@ def create_app(
             raise HTTPException(status_code=400, detail="figure_png_base64 decoded to empty bytes.")
 
         figures = state.setdefault("figures", {})
+        if request.replace:
+            label = _report_figure_label(record, figures, label)
         if label in figures and not request.replace:
             raise HTTPException(
                 status_code=409,
@@ -1898,6 +1942,27 @@ def create_app(
         payload = normalize_compare_workspace(state)
         return CompareWorkspaceResponse(project_id=project_id, compare_workspace=payload)
 
+    @app.post("/workspace/{project_id}/compare/curves")
+    def compare_curves(
+        project_id: str,
+        request: CompareCurvesRequest,
+        x_ta_token: str | None = Header(default=None, alias="X-TA-Token"),
+    ) -> list[Curve]:
+        """Resolve all runs from one project snapshot, without saving a selection."""
+        _require_token(api_token, x_ta_token)
+        state = _require_project_state(project_store, project_id)
+        if len(set(request.dataset_keys)) != len(request.dataset_keys):
+            raise HTTPException(status_code=400, detail="Choose distinct runs.")
+        try:
+            return [
+                comparison_curve(state, request.analysis_type.upper(), key, request.signal_mode)
+                for key in request.dataset_keys
+            ]
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Selected data is unavailable.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.put("/workspace/{project_id}/compare", response_model=CompareWorkspaceResponse)
     @_atomic
     def compare_workspace_put(
@@ -1913,6 +1978,7 @@ def create_app(
                 analysis_type=request.analysis_type,
                 selected_datasets=request.selected_datasets,
                 notes=request.notes,
+                options=request.options,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -2041,6 +2107,8 @@ def create_app(
         completed_at = datetime.now().isoformat(timespec="seconds")
 
         compare_workspace = state.setdefault("comparison_workspace", {})
+        if compare_workspace.get("analysis_type") != analysis_type:
+            compare_workspace.pop("options", None)
         compare_workspace["analysis_type"] = analysis_type
         compare_workspace["selected_datasets"] = selected_dataset_keys
         compare_workspace["saved_at"] = completed_at
@@ -2636,4 +2704,3 @@ def create_app(
     )
 
     return app
-

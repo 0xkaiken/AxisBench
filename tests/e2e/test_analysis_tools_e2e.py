@@ -1,8 +1,8 @@
 """Browser E2E for the analysis tools: Kinetics, Peak Deconvolution, and the
-spectral / XRD result plots (real Chromium + real server + mock login).
+spectral / XRD result plots (real Chromium and a local server).
 
-Each test uses its own mock user so workspaces never collide on the shared
-session server, and ends by writing a result.json artifact whose numeric
+Each test uses a fresh browser context on the shared session server
+and ends by writing a result.json artifact whose numeric
 fit/kinetics values are deterministic across reruns.
 """
 
@@ -104,10 +104,6 @@ def _table_rows(page, selector: str) -> list[list[str]]:
     )
 
 
-def _switch_locale(page, label: str) -> None:
-    _select_option(page, "#locale-select", label)
-
-
 def _nav_link_text(page, href: str) -> str:
     link = page.locator(f"#sidebar-inner a[href='{href}']")
     link.wait_for(state="visible", timeout=20000)
@@ -162,7 +158,7 @@ def test_preview_tools_nav_availability_and_locale(page, live_server, page_error
         results[slug] = {"nav_en": nav_en.strip(), "setup_title_en": title_en, "run_en": run_en}
 
     # Switch to Turkish on the deconvolution page and re-check both pages.
-    _switch_locale(page, "Türkçe")
+    page.select_option("#locale-select", label="Türkçe")
     page.wait_for_function(
         "(document.querySelector('#deconvolution-setup-title').innerText || '').trim() !== "
         f"{results['deconvolution']['setup_title_en']!r}",

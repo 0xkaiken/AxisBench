@@ -121,7 +121,7 @@ def _clean_text(value: Any) -> str:
     text = str(value or "").strip()
     if not text:
         return ""
-    return _DASH_RE.sub("", text).strip()
+    return _DASH_RE.sub("", re.sub(r"<br\s*/?>", "\n", text, flags=re.I)).strip()
 
 
 def _dash_to_linestyle(dash: str | None) -> str:

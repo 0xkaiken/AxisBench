@@ -438,6 +438,7 @@ def build_figure_artifact_surface(
                     [
                         html.Div(
                             id=f"{prefix}-result-figure",
+                            tabIndex=-1,
                             className=_classes("ms-figure-host", f"{prefix}-figure-host", figure_host_class),
                         ),
                         html.Div(

@@ -1,0 +1,130 @@
+.explore-page { container-type: inline-size; max-width: 1440px; margin-inline: auto; }
+.trace-grid {
+    display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: clamp(1.5rem, 3cqi, 3rem); align-items: start;
+}
+.trace-grid :is(header, footer, .probe__units, .trace-axis) {
+    display: flex; align-items: center; gap: 0.75rem; justify-content: space-between; flex-wrap: wrap;
+}
+.trace-grid h3 { margin: 0; font: 700 1.55rem/1.15 var(--ms-display); }
+.trace-overview header { min-height: 46px; }
+.trace-overview header span, .trace-grid .trace-axis, .probe__units {
+    color: var(--ms-ink-2); font: 12px/1.5 var(--ms-mono);
+}
+.trace-grid .rec__row {
+    display: grid; align-items: center; grid-template-columns: 5.6rem minmax(0, 1fr) 6.4rem;
+    width: 100%; padding: 0; background: none; border: 0; border-top: 1px solid var(--ms-rule);
+    text-align: left; color: var(--ms-ink); cursor: crosshair;
+}
+.trace-grid .rec__row:last-child { border-bottom: 1px solid var(--ms-rule); }
+.trace-grid .rec__row:is(:hover, :focus-visible) { background: color-mix(in oklab, var(--c) 7%, transparent); }
+.trace-grid .rec__row b { display: block; font: 700 20px/1.2 var(--ms-display); color: var(--c); }
+.trace-grid .rec__row small, .trace-grid .rec__read span:first-child { color: var(--ms-ink-3); }
+.trace-grid .rec__read { text-align: right; white-space: nowrap; font: 12px/1.65 var(--ms-mono); }
+.trace-grid .rec__read span { display: block; }
+.trace-grid :is(.rec__lane, .trace-plot, .probe__plot) {
+    position: relative;
+    background: linear-gradient(90deg, color-mix(in oklab, var(--ms-rule) 55%, transparent) 1px, transparent 1px) 0 0 / 10% 100%;
+    border-right: 1px solid var(--ms-rule);
+}
+.trace-grid .rec__lane { height: 72px; }
+.trace-grid .rec__lane::after {
+    content: ""; position: absolute; inset: 0 auto 0 var(--cursor, 59%); width: 1px; background: var(--ms-ink); opacity: 0.5;
+}
+.trace-grid svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trace-grid path {
+    fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.trace-detail, .probe {
+    background: var(--ms-sheet); color: var(--ms-ink); padding: clamp(1rem, 2cqi, 2rem);
+    border: 1px solid var(--ms-rule); border-radius: var(--ms-r); box-shadow: var(--ms-shadow);
+}
+.trace-detail [role=tablist] { display: grid; grid-template-columns: repeat(6, 1fr); }
+.trace-detail [role=tab] {
+    border: 0; border-bottom: 2px solid var(--ms-rule); background: none; color: var(--ms-ink-2);
+    min-height: 42px; font: 600 14px/1.2 var(--ms-sans); padding: 0.3rem;
+}
+.trace-detail [role=tab]:is([aria-selected=true], :hover) {
+    color: var(--c); border-color: currentColor; background: color-mix(in oklab, var(--c) 8%, transparent);
+}
+#trace-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
+#trace-panel h3 { flex: 1 1 100%; margin-top: 1rem; }
+#trace-panel :is(p, .trace-plot, .trace-axis) { flex-basis: 100%; }
+#trace-panel p { margin: 0 0 0.4rem; font-size: 15px; color: var(--ms-ink-2); }
+#trace-panel > :is(button, a) { order: 1; font-size: 14px; }
+#trace-panel a { padding-block: 0.5rem; text-underline-offset: 0.2em; }
+.trace-plot { height: clamp(225px, 24cqi, 330px); border-block: 1px solid var(--ms-rule); }
+.trace-marks { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ms-ink-2); }
+.trace-marks button {
+    position: absolute; transform: translateX(-50%);
+    width: 24px; background: none; padding: 0; border: none; color: var(--c);
+}
+.trace-marks .above { top: 6px; bottom: calc(100% - var(--point) - 12px); }
+.trace-marks .below { bottom: 6px; top: calc(var(--point) - 12px); }
+.trace-marks button::before {
+    content: ""; position: absolute; left: 7px; width: 10px; height: 10px;
+    border-radius: 50%; border: 2px solid var(--c); background: var(--ms-sheet);
+}
+.trace-marks .above::before { bottom: 7px; }
+.trace-marks .below::before { top: 7px; }
+.trace-marks button::after { content: ""; position: absolute; left: 50%; border-left: 1px dashed; opacity: 0.55; }
+.trace-marks .above::after { top: 27px; bottom: 17px; }
+.trace-marks .below::after { bottom: 27px; top: 17px; }
+.trace-marks span {
+    position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap;
+    background: var(--ms-sheet); border: 1px solid var(--ms-rule);
+    border-radius: 5px; padding: 5px 6px; font: 600 12px/1.25 var(--ms-sans);
+}
+.trace-marks .above span { top: 0; }
+.trace-marks .below span { bottom: 0; }
+.trace-marks button:is(:focus-visible, :hover) span { border-color: currentColor; text-decoration: underline; }
+
+/* Keep the two cursors on the plot, with independent keyboard controls below. */
+html:has(.probe[open]) { overflow: hidden; }
+.probe { width: min(760px, 100% - 24px); max-width: none; max-height: 92dvh; overscroll-behavior: contain; }
+.probe::backdrop { background: rgb(10 17 39 / 0.57); }
+.probe h2 { margin: 0; color: var(--c); font: 700 clamp(25px, 4vw, 38px)/1.15 var(--ms-display); }
+.probe p { margin: 0.6rem 0; color: var(--ms-ink-2); font-size: 14px; }
+.probe__units { margin: 1.25rem 0 0.5rem; }
+.probe__plot {
+    cursor: crosshair; touch-action: none; user-select: none; border-block: 1px solid var(--ms-rule);
+    height: clamp(170px, 31dvh, 275px); margin-bottom: 8px;
+}
+.probe__interval { position: absolute; inset: 0 auto 0 var(--left); width: var(--span); background: var(--c); opacity: 0.09; }
+.probe__pin { position: absolute; inset-block: 0; width: 1px; background: var(--ms-ink); }
+.probe__pin::before {
+    content: ""; position: absolute; top: var(--pin-y); width: 9px; height: 9px;
+    transform: translate(-45%, -50%); border-radius: 50%; border: 2px solid var(--c); background: var(--ms-sheet);
+}
+.probe__pin span {
+    position: absolute; top: 0; transform: translateX(-48%); background: var(--ms-ink);
+    color: var(--ms-sheet); padding: 3px 6px; font: 12px/1 var(--ms-mono);
+}
+.probe__pin:last-child span { top: auto; bottom: 0; }
+.probe__readings { display: grid; grid-template-columns: 1fr 1fr 0.8fr; gap: 1rem; margin-block: 1.4rem; }
+.probe__readings label, .probe__delta { font: 550 14px/1.45 var(--ms-sans); }
+.probe__readings output, .probe__delta span:last-child { display: block; font: 12px/1.6 var(--ms-mono); }
+.probe__readings input { display: block; width: 100%; accent-color: var(--c); cursor: ew-resize; height: 36px; }
+.probe__delta { padding-left: 1rem; border-left: 1px solid var(--ms-rule); }
+.probe__delta strong { display: block; color: var(--c); font: 700 21px/1.35 var(--ms-display); }
+.trace-grid footer { justify-content: flex-end; margin-top: 1rem; }
+
+@container (max-width: 840px) {
+    .trace-grid { grid-template-columns: minmax(0, 1fr); }
+    .trace-grid .rec__lane { height: 54px; }
+}
+@container (max-width: 480px) {
+    .trace-detail [role=tablist] { grid-template-columns: repeat(3, 1fr); }
+    .trace-grid .rec__row { grid-template-columns: 4rem minmax(0, 1fr) 5.4rem; }
+    .trace-grid .rec__row b { font-size: 17px; }
+    .trace-grid .rec__row small { display: none; }
+    .trace-grid .rec__read { font-size: 10px; }
+    .trace-grid .trace-axis { font-size: 10px; gap: 0.2rem; }
+    .trace-marks span { font-size: 11px; padding-inline: 4px; }
+}
+@media (max-width: 680px) {
+    .probe__readings { grid-template-columns: 1fr; gap: 0.4rem; margin-block: 1rem; }
+    .probe__readings output { display: inline; margin-left: 0.45rem; }
+    .probe__delta { border: 0; padding: 0; display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; }
+    .probe footer .btn { flex: 1 1 auto; font-size: 14px; }
+}

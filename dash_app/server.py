@@ -6,6 +6,7 @@ Run with: python -m dash_app.server
 from __future__ import annotations
 
 import argparse
+import inspect
 import ipaddress
 import os
 import secrets
@@ -15,6 +16,7 @@ from urllib.parse import unquote, urlsplit
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import Request, Response
+from starlette.middleware.gzip import GZipMiddleware
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -92,6 +94,30 @@ class _LocalPrincipalMiddleware:
             reset_request_auth(token)
 
 
+class _WebAssetGZip(GZipMiddleware):
+    """Compress Dash bundles and teaching samples, not private workspace data."""
+
+    def __init__(self, app, *, app_prefix: str):
+        super().__init__(app, minimum_size=1024, compresslevel=4)
+        self.static_prefixes = (f"{app_prefix}assets/", f"{app_prefix}_dash-component-suites/")
+        self.samples = f"{app_prefix}examples/"
+        self.dependencies = f"{app_prefix}_dash-dependencies"
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if (
+            scope["type"] == "http" and scope["method"] == "GET"
+            and (
+                path == self.dependencies
+                or (path.startswith(self.static_prefixes) and path.endswith((".js", ".css", ".svg")))
+                or (path.startswith(self.samples) and path.endswith(".csv"))
+            )
+            and not any(name == b"range" for name, _ in scope["headers"])
+        ):
+            return await super().__call__(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 class _SecurityHeadersMiddleware:
     """Baseline security headers on every response (PR-29).
 
@@ -159,10 +185,12 @@ def _register_dash_catchall(dash_app) -> None:
         async def catchall(request: Request) -> Response:
             token = set_current_request(request)
             try:
-                # Dash collects assets/*.css|js in its first-request setup, which
-                # this route bypasses: a deep link as the server's first request
-                # would otherwise render without the stylesheet and scripts.
-                dash_app._setup_server()  # noqa: SLF001
+                # Deep links bypass DashMiddleware. Its setup AND Pages router
+                # hooks must run before index() emits the clientside functions.
+                for hook in backend._before_request_funcs:  # noqa: SLF001
+                    result = hook()
+                    if inspect.isawaitable(result):
+                        await result
                 return Response(content=dash_app.index(), media_type="text/html")
             finally:
                 reset_current_request(token)
@@ -200,6 +228,7 @@ def create_combined_app(*, api_token: str | None = None):
     )
     _register_dash_catchall(dash_app)
     api.state.dash_app = dash_app
+    api.add_middleware(_WebAssetGZip, app_prefix=dash_app.config.routes_pathname_prefix)
     api.add_middleware(_LocalPrincipalMiddleware, signing_secret=signing_secret)
     api.add_middleware(_SecurityHeadersMiddleware)
     # Registered last so it is the outermost middleware: proxy-shaped targets

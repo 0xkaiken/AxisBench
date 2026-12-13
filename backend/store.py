@@ -11,7 +11,7 @@ PR-14 store hygiene:
   slow request cannot overwrite a result another request saved meanwhile.
 - **Disk autosave journal**: when a journal directory is configured, every
   successful ``set``/``put`` atomically snapshots the full state
-  (``<project_id>.msjournal``, pickle) so a crash or restart can restore
+  (``<project_id>.msjournal``, JSON) so a crash or restart can restore
   workspaces losslessly — including live ``ThermalDataset`` objects that
   the ``.axisbench`` project archive format cannot round-trip.  ``get``/``set``
   lazily restore from the journal when memory has no entry.
@@ -105,9 +105,7 @@ class ProjectStore:
         if self._journal_dir is not None:
             try:
                 self._journal_dir.mkdir(parents=True, exist_ok=True)
-                # Journals are pickled state: whoever can write one can run
-                # code through pickle.load. Keep the directory private to the
-                # service account so no other local user can drop a file in.
+                # Keep current and legacy journals private to the service account.
                 os.chmod(self._journal_dir, 0o700)
             except OSError as exc:
                 logger.warning("Autosave journal disabled: cannot create %s (%s)", self._journal_dir, exc)
@@ -206,10 +204,10 @@ class ProjectStore:
             self._journal_dir / self._safe_segment(owner) / f"{safe}{_JOURNAL_SUFFIX}"
         )
 
-    def _write_journal(self, project_id: str, state: dict[str, Any], owner_id: str) -> None:
+    def _write_journal(self, project_id: str, state: dict[str, Any], owner_id: str) -> bool:
         path = self.journal_path(project_id, owner_id)
         if path is None:
-            return
+            return True
         from backend.journal_codec import JOURNAL_FORMAT, JOURNAL_VERSION, encode_state
 
         payload = {
@@ -218,22 +216,26 @@ class ProjectStore:
             "project_id": project_id,
             "owner_id": owner_id,
             "saved_at_utc": datetime.now(timezone.utc).isoformat(),
-            "state": encode_state(state),
         }
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_fd, tmp_name = tempfile.mkstemp(
-            dir=str(path.parent), prefix=path.name + ".", suffix=".tmp"
-        )
+        tmp_name = None
         try:
+            payload["state"] = encode_state(state)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_fd, tmp_name = tempfile.mkstemp(
+                dir=str(path.parent), prefix=path.name + ".", suffix=".tmp"
+            )
             with os.fdopen(tmp_fd, "w", encoding="utf-8") as tmp_file:
                 json.dump(payload, tmp_file, ensure_ascii=False, separators=(",", ":"))
             os.replace(tmp_name, path)
+            return True
         except Exception as exc:  # autosave is best-effort, never fatal
             logger.warning("Autosave journal write failed for %s: %s", project_id, exc)
             try:
-                os.unlink(tmp_name)
+                if tmp_name is not None:
+                    os.unlink(tmp_name)
             except OSError:
                 pass
+            return False
 
     def _decode_json_journal(self, raw: bytes, path: Path) -> tuple[dict[str, Any], dict[str, Any]] | None:
         from backend.journal_codec import (
@@ -264,8 +266,8 @@ class ProjectStore:
             )
             return None
         try:
-            state = decode_state(payload.get("state") or {})
-        except (JournalCodecError, ValueError, TypeError) as exc:
+            state = decode_state(payload.get("state"), journal_version=version)
+        except (JournalCodecError, ValueError, TypeError, AttributeError) as exc:
             logger.warning("Autosave journal %s could not be decoded: %s", path, exc)
             return None
         return payload, state
@@ -463,8 +465,10 @@ class ProjectStore:
             if current == new_owner_id:
                 return True
             old_path = self.journal_path(project_id, current)
+            # Never discard the last recoverable copy if the new snapshot fails.
+            if not self._write_journal(project_id, self._projects[project_id], new_owner_id):
+                return False
             self._owners[project_id] = new_owner_id
-            self._write_journal(project_id, self._projects[project_id], new_owner_id)
             if old_path is not None and old_path.exists():
                 try:
                     old_path.unlink()

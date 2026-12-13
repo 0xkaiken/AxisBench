@@ -39,8 +39,18 @@ THEME_TOKENS: dict[str, dict[str, str]] = {
     },
 }
 
-FONT_FAMILY = "'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif"
-MONO_FAMILY = "'IBM Plex Mono', 'Consolas', 'Monaco', monospace"
+FONT_FAMILY = "'Host Grotesk', 'IBM Plex Sans', sans-serif"
+MONO_FAMILY = "'Server Mono', 'Consolas', 'Monaco', monospace"
+
+
+def technique_color(modality: str, theme: str | None) -> str:
+    """Use the import and landing family colors on signal previews."""
+    thermal, spectral, diffraction = (
+        ("#ff7a4d", "#7ea4ff", "#4fc9b4") if theme == "dark" else ("#c9401a", "#1f4fd3", "#17786b")
+    )
+    if modality == "XRD":
+        return diffraction
+    return spectral if modality in ("FTIR", "RAMAN") else thermal
 
 PLOT_THEME = {
     "light": {

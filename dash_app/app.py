@@ -7,9 +7,10 @@ import contextvars
 import inspect
 
 import dash
-import dash_bootstrap_components as dbc
 from dash.backends._fastapi import FastAPIRequestAdapter
 from fastapi import FastAPI
+
+from dash_app.components.recipe_check import register_recipe_check
 
 
 class MaterialScopeDash(dash.Dash):
@@ -95,9 +96,6 @@ def create_dash_app(
         server=server if server is not None else True,
         use_pages=True,
         pages_folder="pages",
-        external_stylesheets=[
-            dbc.themes.BOOTSTRAP,
-        ],
         suppress_callback_exceptions=True,
         requests_pathname_prefix=requests_pathname_prefix,
         routes_pathname_prefix=routes_pathname_prefix or requests_pathname_prefix,
@@ -119,10 +117,14 @@ def create_dash_app(
 
     app.index_string = app.index_string.replace(
         "{%favicon%}",
-        f'<link rel="icon" type="image/svg+xml" href="{app.get_asset_url("axisbench-icon.svg")}">',
+        f'<link rel="icon" type="image/svg+xml" href="{app.get_asset_url("axisbench-icon.svg")}">'
+        f'<link rel="preload" as="font" crossorigin href="{app.get_asset_url("fonts/HostGrotesk-Variable.woff2")}">'
+        f'<link rel="preload" as="font" crossorigin href="{app.get_asset_url("fonts/Redaction-Bold.woff2")}">'
+        f'<link rel="preload" as="image" fetchpriority="high" media="(min-width: 992px)" href="{app.get_asset_url("seam-side.png")}">',
     )
     app.layout = build_layout()
     register_clientside_theme(app)
+    register_recipe_check(app)
     from dash_app.components.onboarding import register_onboarding_clientside
 
     register_onboarding_clientside(app)

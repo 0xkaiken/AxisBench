@@ -1,4 +1,4 @@
-"""Shared browser steps for the E2E suite (login, import wizard, analysis run)."""
+"""Shared browser steps for the local dashboard, import wizard and analysis."""
 
 from __future__ import annotations
 
@@ -13,10 +13,60 @@ def login(page, base_url: str, *, user: str = "user", return_to: str = "/app/") 
     page.goto(f"{base_url}{return_to}", wait_until="commit")
 
 
+class CallbackTracker:
+    """Track Dash callbacks only; the Dash worker can outlive a page load."""
+
+    def __init__(self, page) -> None:
+        self.page = page
+        self.issued = 0
+        self.in_flight: set = set()
+        self.http_errors: list[str] = []
+        page.on("request", self._on_request)
+        page.on("requestfinished", self._on_done)
+        page.on("requestfailed", self._on_failed)
+        page.on("response", self._on_response)
+
+    @staticmethod
+    def _is_callback(request) -> bool:
+        return "_dash-update-component" in request.url
+
+    def _on_request(self, request) -> None:
+        if self._is_callback(request):
+            self.issued += 1
+            self.in_flight.add(request)
+
+    def _on_done(self, request) -> None:
+        self.in_flight.discard(request)
+
+    def _on_failed(self, request) -> None:
+        self.in_flight.discard(request)
+        # Dash itself aborts superseded requests; only real failures count.
+        if self._is_callback(request) and "ERR_ABORTED" not in str(request.failure):
+            self.http_errors.append(f"failed {request.failure}: {request.post_data_json.get('output')}")
+
+    def _on_response(self, response) -> None:
+        if response.status >= 500:
+            self.http_errors.append(f"{response.status} {response.url.split('?')[0]}")
+
+    def wait_idle(self, quiet_ms: int = 1500, timeout_ms: int = 45000) -> None:
+        """Block until nothing is in flight and nothing new starts for ``quiet_ms``."""
+        waited = 0
+        seen = -1
+        while waited < timeout_ms:
+            if not self.in_flight and self.issued == seen:
+                return
+            seen = self.issued
+            self.page.wait_for_timeout(quiet_ms)
+            waited += quiet_ms
+        raise AssertionError(
+            f"Dash callbacks never went idle ({self.issued} issued, {len(self.in_flight)} in flight)"
+        )
+
+
 def import_via_wizard(page, file_path: Path, *, modality: str = "DSC") -> None:
     """Import one file through the six-step wizard on the home page.
 
-    Expects the page to be on ``/app/`` after login. Returns once the dataset
+    Expects the page to be on ``/app/``. Returns once the dataset
     row (file stem) appears in the loaded-datasets table.
     """
     page.wait_for_selector("#wizard-step-1", timeout=20000)

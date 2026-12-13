@@ -34,11 +34,8 @@ from dash_app.components.analysis_boilerplate import (
 )
 from dash_app.components.analysis_page import (
     analysis_page_stores,
-    capture_result_figure_from_layout,
     register_result_figure_from_layout_children,
     dataset_selection_card,
-    dataset_selector_block,
-    eligible_datasets,
     empty_result_msg,
     execute_card,
     interpret_run_result,
@@ -47,9 +44,11 @@ from dash_app.components.analysis_page import (
     processing_details_section,
     resolve_sample_name,
     result_placeholder_card,
+    run_progress_running,
     workflow_template_card,
 )
-from dash_app.components.chrome import page_header
+from dash_app.components.analysis_selection import analysis_result_column, register_analysis_selection
+from dash_app.components.chrome import PageLabels, page_header
 from dash_app.components.page_guidance import page_intro
 from dash_app.components.data_preview import dataset_table
 from dash_app.components.figure_artifacts import (
@@ -98,6 +97,7 @@ from dash_app.theme import PLOT_THEME, apply_figure_theme, normalize_ui_theme
 from utils.i18n import normalize_ui_locale, translate_ui
 
 dash.register_page(__name__, path="/tga", title="TGA Analysis - AxisBench")
+_labels = PageLabels()
 
 _TGA_TEMPLATE_IDS = ["tga.general", "tga.single_step_decomposition", "tga.multi_step_decomposition"]
 _TGA_UNIT_MODE_IDS = ["auto", "percent", "absolute_mass"]
@@ -756,7 +756,7 @@ def _tga_left_column_tabs() -> dbc.Tabs:
 
 
 layout = html.Div(
-    analysis_page_stores("tga-refresh", "tga-latest-result-id")
+    analysis_page_stores("tga")
     + [
         dcc.Store(id="tga-figure-captured", data={}),
         dcc.Store(id="tga-figure-artifact-refresh", data=0),
@@ -775,7 +775,8 @@ layout = html.Div(
                     [_tga_left_column_tabs()],
                     md=4,
                 ),
-                dbc.Col(
+                analysis_result_column(
+                    "tga",
                     [
                         _tga_result_section(result_placeholder_card("tga-result-analysis-summary"), role="context"),
                         _tga_result_section(result_placeholder_card("tga-result-metrics"), role="context"),
@@ -788,8 +789,6 @@ layout = html.Div(
                         _tga_result_section(result_placeholder_card("tga-result-raw-metadata"), role="support"),
                         _tga_result_section(_literature_compare_card(), role="secondary"),
                     ],
-                    md=8,
-                    className="ms-results-surface",
                 ),
             ]
         ),
@@ -849,11 +848,11 @@ def render_tga_locale_chrome(locale_data, template_id, unit_mode):
     )
 
 
-@callback(
+@_labels.section(
     Output("tga-tab-setup-shell", "label"),
     Output("tga-tab-processing-shell", "label"),
     Output("tga-tab-run-shell", "label"),
-    Input("ui-locale", "data"),
+    Output("tga-run-status-running-label", "children"),
 )
 def render_tga_tab_chrome(locale_data):
     loc = _loc(locale_data)
@@ -861,6 +860,7 @@ def render_tga_tab_chrome(locale_data):
         translate_ui(loc, "dash.analysis.tga.tab.setup"),
         translate_ui(loc, "dash.analysis.tga.tab.processing"),
         translate_ui(loc, "dash.analysis.tga.tab.run"),
+        translate_ui(loc, "dash.analysis.thermal_progress"),
     )
 
 
@@ -958,7 +958,7 @@ def _tga_draft_from_control_values(
     )
 
 
-@callback(
+@_labels.section(
     Output("tga-preset-card-title", "children"),
     Output("tga-preset-help", "children"),
     Output("tga-preset-select-label", "children"),
@@ -969,7 +969,6 @@ def _tga_draft_from_control_values(
     Output("tga-preset-save-btn", "children"),
     Output("tga-preset-saveas-btn", "children"),
     Output("tga-preset-save-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_tga_preset_chrome(locale_data):
     loc = _loc(locale_data)
@@ -987,7 +986,7 @@ def render_tga_preset_chrome(locale_data):
     )
 
 
-@callback(
+@_labels.section(
     Output("tga-smoothing-card-title", "children"),
     Output("tga-smoothing-card-hint", "children"),
     Output("tga-step-card-title", "children"),
@@ -1011,7 +1010,6 @@ def render_tga_preset_chrome(locale_data):
     Output("tga-depth-residual-targets-label", "children"),
     Output("tga-depth-residual-targets", "placeholder"),
     Output("tga-depth-residual-targets-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_tga_processing_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1429,10 +1427,9 @@ def toggle_tga_processing_history_buttons(undo_stack, redo_stack):
     return len(u) == 0, len(r) == 0
 
 
-@callback(
+@_labels.section(
     Output("tga-workflow-guide-title", "children"),
     Output("tga-workflow-guide-body", "children"),
-    Input("ui-locale", "data"),
 )
 def render_tga_workflow_guide_chrome(locale_data):
     loc = _loc(locale_data)
@@ -1454,31 +1451,28 @@ def render_tga_workflow_guide_chrome(locale_data):
     return translate_ui(loc, f"{pfx}.title"), body
 
 
-@callback(
+@_labels.section(
     Output("tga-raw-quality-card-title", "children"),
     Output("tga-raw-quality-card-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_tga_raw_quality_chrome(locale_data):
     loc = _loc(locale_data)
     return translate_ui(loc, "dash.analysis.tga.raw_quality.card_title"), translate_ui(loc, "dash.analysis.tga.raw_quality.card_hint")
 
 
-@callback(
+@_labels.section(
     Output("tga-processing-history-title", "children"),
     Output("tga-processing-history-hint", "children"),
-    Input("ui-locale", "data"),
 )
 def render_tga_processing_history_chrome(locale_data):
     loc = _loc(locale_data)
     return translate_ui(loc, "dash.analysis.tga.processing.history_title"), translate_ui(loc, "dash.analysis.tga.processing.history_hint")
 
 
-@callback(
+@_labels.section(
     Output("tga-processing-undo-btn", "children"),
     Output("tga-processing-redo-btn", "children"),
     Output("tga-processing-reset-btn", "children"),
-    Input("ui-locale", "data"),
 )
 def render_tga_processing_history_button_labels(locale_data):
     loc = _loc(locale_data)
@@ -1588,41 +1582,13 @@ def render_tga_preset_dirty_flag(
     return html.Span(translate_ui(loc, "dash.analysis.tga.presets.dirty"), className="text-warning")
 
 
-@callback(
-    Output("tga-dataset-selector-area", "children"),
-    Output("tga-run-btn", "disabled"),
-    Input("project-id", "data"),
-    Input("tga-refresh", "data"),
-    Input("ui-locale", "data"),
-)
-def load_eligible_datasets(project_id, _refresh, locale_data):
-    loc = _loc(locale_data)
-    if not project_id:
-        return html.P(translate_ui(loc, "dash.analysis.workspace_inactive"), className="text-muted"), True
-
-    from dash_app.api_client import workspace_datasets
-
-    try:
-        payload = workspace_datasets(project_id)
-    except Exception as exc:
-        return dbc.Alert(translate_ui(loc, "dash.analysis.error_loading_datasets", error=str(exc)), color="danger"), True
-
-    all_datasets = payload.get("datasets", [])
-    return dataset_selector_block(
-        selector_id="tga-dataset-select",
-        empty_msg=translate_ui(loc, "dash.analysis.tga.empty_import"),
-        eligible=eligible_datasets(all_datasets, _TGA_ELIGIBLE_TYPES),
-        all_datasets=all_datasets,
-        eligible_types=_TGA_ELIGIBLE_TYPES,
-        active_dataset=payload.get("active_dataset"),
-        locale_data=locale_data,
-    )
+register_analysis_selection("TGA", _TGA_ELIGIBLE_TYPES)
 
 
 @callback(
     Output("tga-run-status", "children"),
     Output("tga-refresh", "data", allow_duplicate=True),
-    Output("tga-latest-result-id", "data", allow_duplicate=True),
+    Output("tga-new-result-id", "data"),
     Output("workspace-refresh", "data", allow_duplicate=True),
     Input("tga-run-btn", "n_clicks"),
     State("project-id", "data"),
@@ -1634,6 +1600,7 @@ def load_eligible_datasets(project_id, _refresh, locale_data):
     State("workspace-refresh", "data"),
     State("ui-locale", "data"),
     prevent_initial_call=True,
+    running=run_progress_running("tga-run-status", "tga-run-btn"),
 )
 def run_tga_analysis(n_clicks, project_id, dataset_key, template_id, unit_mode, processing_draft, refresh_val, global_refresh, locale_data):
     loc = _loc(locale_data)
@@ -1649,7 +1616,8 @@ def run_tga_analysis(n_clicks, project_id, dataset_key, template_id, unit_mode, 
             dataset_key=dataset_key,
             analysis_type="TGA",
             workflow_template_id=template_id,
-            unit_mode=unit_mode if unit_mode and unit_mode != "auto" else None,
+            # Omitting the mode reuses the previous run's declaration.
+            unit_mode=unit_mode,
             processing_overrides=overrides or None,
         )
     except Exception as exc:
@@ -1771,13 +1739,7 @@ def display_result(result_id, _refresh, ui_theme, locale_data, project_id):
     table_area = _build_step_table(rows, loc)
 
     proc_view = processing_details_section(
-        processing,
-        extra_lines=[
-            html.P(translate_ui(loc, "dash.analysis.tga.step_detection", detail=processing.get("analysis_steps", {}).get("step_detection", {}))),
-            html.P(translate_ui(loc, "dash.analysis.tga.residual_mass", detail=processing.get("analysis_steps", {}).get("residual_mass", {}))),
-            html.P(translate_ui(loc, "dash.analysis.tga.dtg_per_min", detail=processing.get("analysis_steps", {}).get("dtg_per_min", {}))),
-        ],
-        locale_data=locale_data,
+        processing, recipe=detail.get("recipe"), result_id=result_id, locale_data=locale_data,
     )
 
     return (
@@ -1913,14 +1875,16 @@ def _tga_fetch_figure_preview_data_urls(project_id: str, result_id: str, figure_
     return out
 
 
-@callback(
+@_labels.section(
     Output("tga-figure-save-snapshot-btn", "children"),
     Output("tga-figure-use-report-btn", "children"),
     Output("tga-figure-artifacts-summary", "children"),
-    Input("ui-locale", "data"),
 )
 def render_tga_figure_artifact_button_labels(locale_data):
     return figure_artifact_button_labels(_loc(locale_data))
+
+
+_labels.register()
 
 
 @callback(
@@ -2024,24 +1988,6 @@ def tga_figure_snapshot_or_report_figure(_snap_clicks, _report_clicks, latest_re
     return (
         figure_action_status_alert(loc, action=action, status="skipped", reason=str(outcome.get("reason") or ""), class_prefix="tga"),
         dash.no_update,
-    )
-
-
-@callback(
-    Output("tga-figure-captured", "data"),
-    Input("tga-latest-result-id", "data"),
-    Input("project-id", "data"),
-    Input("tga-result-figure", "children"),
-    State("tga-figure-captured", "data"),
-    prevent_initial_call=True,
-)
-def capture_tga_figure(result_id, project_id, figure_children, captured):
-    return capture_result_figure_from_layout(
-        result_id=result_id,
-        project_id=project_id,
-        figure_children=figure_children,
-        captured=captured,
-        analysis_type="TGA",
     )
 
 
